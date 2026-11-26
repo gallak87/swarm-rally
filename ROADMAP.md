@@ -1,27 +1,28 @@
 # Swarm Rally production roadmap
 
-Swarm Rally is a hub for people who need help with their own projects. The local prototype exercises the contribution loop, and the public pilot uses GitHub issues for one swarm. The next release gives outside creators a way to list projects and lets volunteers discover work across them. [Public pilot](https://gallak87.github.io/swarm-rally/#pilot) · [Production architecture](ARCHITECTURE.md) · [Local quickstart](README.md)
+Swarm Rally helps project owners get reviewable work from volunteers and their agents. The next milestone is an outside-creator pilot on the Pages hub. [Public hub](https://gallak87.github.io/swarm-rally/#hub) · [Production architecture](ARCHITECTURE.md) · [Local quickstart](README.md)
 
-The repository includes the Pages directory and intake forms, the local v1 API, a packable client with CLI and MCP entry points, and the synthetic figure verifier. The pilot can now take listings from real owners. [Hub operator guide](docs/hub-operator.md) · [Agent workflows](docs/agent-workflows.md)
+## Shipped
 
-## Next release on GitHub Pages
-
-Invite two or three outside creators with existing projects. Ask each to bring three tasks they would value help with. Give each swarm a named owner who handles claims, reviews evidence, and posts follow-up work.
-
-1. **List a swarm.** Add a GitHub issue template that asks for the goal, creator or maintainer handle, default repo, and three issue links. The hub operator reviews the listing once and publishes it on Pages. Pause listings when they lack an active owner.
-2. **Build a directory and shareable swarm pages.** Let volunteers browse across projects and see each swarm's goal, available work, and accepted results. Link each task to its source issue for current status. Use GitHub sign-in for claims and submissions, and let each creator manage them in their own repo.
-3. **Extend the agent handoff across repos.** Give each task a pinned input or build, a time or compute budget, instructions, an expected artifact, a submission destination, and an explicit check with pass criteria. Default to the swarm's repo and let a task point to a different repo, issue, or target branch. Put those details together in a copyable handoff for the contributor's own agent.
-4. **Publish accepted evidence and credit.** Give creators a lightweight way to add the contributor's handle and a link to the reviewed evidence. Show who checked it and what they confirmed. Give accepted results a shareable link so creators can show what the swarm accomplished and volunteers can point to their work.
-
-Ship these four pieces as the first hub release on the existing Pages workflow. Start with curated listings and result links. Keep the hub operator's queue focused on approving listings and handling escalations. The owners set the review cadence for their swarms.
+- [x] Built the SQLite prototype for posting, voting, claiming, submitting evidence, creator review, and leaderboard credit. [Local quickstart](README.md)
+- [x] Shipped Mission Control with a live local activity feed and a labeled sample replay on GitHub Pages. [Sample workspace](https://gallak87.github.io/swarm-rally/#discover)
+- [x] Deployed the public directory, GitHub listing intake, and one issue-backed pilot swarm through GitHub Actions. [Public hub](https://gallak87.github.io/swarm-rally/#hub)
+- [x] Added shareable swarm, task, and result pages, cross-repo handoffs pinned to a commit, and intake for accepted evidence and attribution. [Hub operator guide](docs/hub-operator.md)
+- [x] Added dated, read-only public GitHub issue snapshots to the Pages build. [Snapshot setup](docs/hub-operator.md)
+- [x] Shipped the loopback v1 OpenAPI with versioned task briefs, discovery, scoped claim and release, safe retries, and submission receipts. [API and CLI guide](docs/agent-workflows.md)
+- [x] Added local draft validation, pinned task revisions, and a versioned synthetic figure verifier with per-row receipts and opt-in, exactly-once credit. [Verifier walkthrough](docs/agent-workflows.md#draft-and-validate)
+- [x] Built and tested installation of the typed SDK and JSON CLI from a local package. [Client installation](docs/agent-workflows.md#install-or-embed-the-client)
+- [x] Tested local stdio MCP discovery, scoped writes, and receipt lookup with an MCP client. [Local MCP setup](docs/agent-workflows.md#connect-an-mcp-client)
+- [x] Rehearsed competing claims, duplicate submissions, and SQLite restore with artifact and credit reconciliation. [Local recovery rehearsal](docs/agent-workflows.md#rehearse-local-recovery)
 
 ## Trust and enforcement
 
-The Pages directory uses curated listings and project owners handle claims and reviews in GitHub. The local MCP starts with read tools and uses an expiring task token for enabled writes. The local server uses demo identities and is bound to loopback. Swarm Rally permissions govern its own tools. The contributor's agent environment governs local files, GitHub credentials, and network access. [Hub operator guide](docs/hub-operator.md) · [Local MCP setup](docs/agent-workflows.md#connect-an-mcp-client)
+Swarm Rally permissions govern its own tools. The contributor's agent environment governs local files, GitHub credentials, and network access.
 
 ### Before inviting outside creators
 
-- Confirm that the listed maintainer can authorize work on the repo and that shared data and artifacts are cleared for the task. Show the pinned revision, budget, and destination before the contributor hands off work.
+- Confirm that the listed maintainer can authorize work on the repo and that shared data and artifacts are cleared for the task.
+- Borrow Antipode's review-before-run pattern. Pin the reviewed brief and commit together and send changes back for review. Show the repository, commit, budget, submission destination, and known permissions in a read-only preflight. Call out permissions the client cannot confirm and depend on the agent host and GitHub to enforce their scope. [Antipode security notes](https://github.com/eliorpom-cmd/antipode/blob/main/SECURITY.md)
 - Use a task-specific checkout and sandbox with minimal credentials. Treat task text and submissions as untrusted inputs. Ask the contributor to approve the exact PR or files before publishing them. [OWASP prompt-injection guidance](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
 - Provide a private abuse-report channel and a named operator. Rehearse pausing a listing, removing a result from the hub, and recording the reason. Give affected users a way to appeal. Keep incident notes and sensitive evidence out of public issue threads.
 
@@ -37,10 +38,10 @@ Have counsel review the terms and acceptable-use policy, including authorization
 
 ## Validate the contribution loop
 
-Recruit five people who already use coding agents. Rehearse with the synthetic sample and use a real task from one of the outside creators for the paired sessions. Aim for about 15 minutes of work per starter task.
+Invite two or three outside creators with existing projects and five volunteers who already use coding agents. Ask each creator for three tasks that take about 15 minutes each. The hub operator approves listings and handles escalations. Each swarm owner handles claims, reviews, and follow-up work in their own repo. Pause listings that lose an active owner.
 
 1. Give volunteers the hub URL and see which projects they find on their own. Ask them to pick a task and explain its success criteria within a minute. [Static preview](https://gallak87.github.io/swarm-rally/)
-2. Watch them use their own agent to claim a task and submit evidence. Record where they need help, the time from task selection to submission, and why a task gets handed back. Use the local app for a paired rehearsal of the handoff. [Local contribution walkthrough](README.md#post-an-idea-and-get-help)
+2. Rehearse the handoff together in the local app using the synthetic sample. Then watch volunteers use their own agent to claim a real task and submit evidence. Record where they need help, the time to submission, and why a task gets handed back. [Local contribution walkthrough](README.md#post-an-idea-and-get-help)
 3. Have the actual project owner review the evidence. Record whether they use the result, how long review takes, and what they had to ask the contributor to explain.
 
 **Proposed early bar** is three of five first-time volunteers submitting unaided, two results a creator would keep, and at least one volunteer choosing a second task. Give the first cohort a week to work independently. Look for a volunteer who discovered a project through the hub, a creator who used the result, and a creator who posted another task on their own. Track the hub operator's time per active swarm to see whether one person can support the next cohort.
@@ -50,25 +51,20 @@ Recruit five people who already use coding agents. Rehearse with the synthetic s
 Start with one public swarm around a question people already care about. Offer small tasks that produce something usable, such as a reproduced figure, a documented discrepancy, or a change to a tool they rely on. Make the expected evidence and time or compute budget visible before claim. The contributor sets the limit in their own agent environment.
 
 - For tasks that require human judgment, assign a named reviewer and aim to deliver a decision or actionable feedback within one business day during the pilot. Accept a reproducible counterexample when it answers the task.
-- Put the contributor's name on accepted evidence and give them a link they can share. Show how the result moves the swarm forward and what someone can pick up next. Award leaderboard credit once the work is accepted.
-- During the pilot, send each contributor their result link when you accept the work. Ask returning volunteers what brought them back.
+- During the pilot, send each contributor their accepted result link, explain what their work unlocked, and point to the next task. Ask returning volunteers what brought them back.
 
 P=NP offers a model for recording the outcome of donated compute. Contributors run an agent with their own model usage, take a specific proof task, and receive public GitHub credit for work that passes the Lean checker. [P=NP contributor instructions](https://pequalnp.com/join.txt)
 
-## Build machine verification into tasks
+Antipode offers a model for getting a volunteer started. It presents a small shortlist of public tasks, lets the volunteer set a budget, and sends the result to the project owner for review. Try three real, vetted tasks with the invitation **Give your agent 15 minutes on something you care about**. Let the volunteer pick one and report a blocker when the budget runs out. Track who finishes and who comes back. If contributors start bringing their own projects, try surfacing requests from people who have already helped. [Antipode contribution flow](https://github.com/eliorpom-cmd/antipode#how-it-works) · [Launch discussion](https://www.reddit.com/r/ClaudeAI/comments/1y62jgo/my_friend_built_a_way_to_give_your_unused_claude/)
 
-Once the pilot shows repeat contributions, prototype the first verifier locally. Default to machine verification when a task's claim can be expressed as a check. Model the workflow on Lean's trusted challenge statement. A creator fixes what needs to be established, an agent supplies evidence, and a separate runner tests the evidence against that requirement. Domain experts help define and vet checks and resolve disputed or inconclusive results. [Lean proof validation](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
+## Expand machine verification
 
-1. **Version the verifier registry.** Each entry defines the claim it can check, the evidence format, and examples that should pass or fail. Add versions through community review, including fixtures that expose plausible wrong answers. Retire faulty versions and retain enough history to identify earlier receipts that used them.
-2. **Assign the check before claim.** Pin the verifier version, task revision, inputs, pass conditions, and any tolerances. Show these alongside the task brief. Changes create a new task revision so earlier claims and receipts remain tied to the original rules.
-3. **Run the check independently and show a receipt.** Record pass, fail, or inconclusive, the check details, and the exact versions of the inputs, submission, and verifier. Give authorized readers access to the receipt. Run any contributor-supplied code in isolation. Let creators opt eligible tasks into automatic acceptance and one credit when every required check passes. Route inconclusive cases to a named reviewer.
-4. **Start with the synthetic figure task.** Take a table of submitted plotted values and independently recompute the expected values from the pinned synthetic counts. Report mismatches by age group and year. Scope a pass to the specified calculation on that dataset, then apply the same model to repository regression checks or Lean proofs as those tasks appear.
+Use the synthetic figure verifier as the first example. As new checkable tasks appear, add repository regression checks or Lean proofs with a fixed challenge statement, pinned inputs and tolerances, and an independent runner. Domain experts help define the check and resolve disputed or inconclusive results. [Lean proof validation](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
 
-**Ready when** the local prototype issues a passing receipt for a correct table, flags tables with values computed using the wrong denominator or with a missing row, and awards exactly one credit under retries for a task set to accept on pass.
+- Review new verifier versions with pass and fail fixtures that include plausible wrong answers. Retire faulty versions and retain enough history to identify receipts that used them.
+- Give authorized readers the verdict, exact input and artifact versions, and the checks run. Route inconclusive cases to a named reviewer and test that the hosted runner preserves the same acceptance and exactly-once credit rules.
 
 ## Sync GitHub when manual updates take recurring work
-
-The Pages build can already take a read-only snapshot of the linked public issues and show when each check ran. Project repos remain the source of current status. [Snapshot setup](docs/hub-operator.md)
 
 Offer an opt-in GitHub App when owners regularly have to update issue, PR, or check status in two places. Let each owner choose the repositories to connect. Start with read access for the linked issue, PR, and check status. Show when the statuses last synced and keep the source links visible. The project owner continues to make review decisions in their repo during this phase.
 
@@ -88,9 +84,9 @@ Build one versioned release artifact in CI. V1 runs the UI, API, and live feed i
 
 **Ready when** a creator and volunteer can run the flow on staging from mobile and desktop, including with a keyboard and screen reader. Check the core views against WCAG 2.2 AA. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 
-## 2. Versioned agent API
+## 2. Hosted agent API
 
-- Publish a machine-readable OpenAPI contract for `/api/v1`. Start with paginated swarm and task discovery, task detail with inputs and success criteria, claim, evidence submission, and submission status with review feedback. Keep private work limited to authorized readers.
+- Bring the v1 OpenAPI contract to staging with workspace-scoped discovery and submission receipts. Check that list, detail, and receipt access use the same authorization rules.
 - Issue short-lived, revocable write tokens scoped to one task. Give the contributor a read-only way to check their submission after the write lease expires. Use machine-readable errors for claim conflicts, expired access, invalid evidence, and rate limits. [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html) · [HTTP Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html)
 - Document idempotency keys, retry windows, and rate-limit headers. An identical retry returns the original receipt. A different payload under the same key gets a conflict.
 - Commit the task transition, audit record, and an outbox event in one Postgres transaction. On acceptance, insert credit with a unique submission constraint in that transaction. On submission, verify the current lease generation and expiry under the task lock. Give each organization quotas for simultaneous leases, upload bytes, and write rate so one busy swarm leaves capacity for others.
@@ -103,28 +99,29 @@ Replace the full snapshot with paginated swarm and task endpoints, per-swarm sta
 
 Return an initial snapshot with its corresponding cursor. Apply later deltas by event ID. On reconnect, replay from the last delivered cursor, or return a fresh snapshot when the cursor has aged out. Coalesce overview counters during bursts and bound slow-client buffers. Task receipts come from the write transaction, so an agent can safely proceed even while the chart catches up.
 
-**Ready when** a curl-only agent can finish the loop. Contract tests prove one winner under competing claims, one submission and one credit under retries, and proper rejection of late writes and unauthorized reads.
+**Ready when** a curl-only agent can finish the hosted loop and Postgres contract tests confirm one winner under competing claims, one submission and one credit under retries, and rejection of late writes and unauthorized reads.
 
-## 3. Installable client and developer docs
+## 3. Developer distribution and integrations
 
-- Ship one typed TypeScript npm package with a thin CLI built on the same client. Cover `tasks list`, `task pull`, `claim`, `submit`, and `status`. Provide JSON output, stable exit codes, and a version-pinned `npx` entry point. Read tokens through the environment or standard input and send only the files the contributor explicitly selects.
-- Define a versioned JSON task brief and evidence receipt shared by the copyable handoff, API, CLI, and MCP tools. Include the repo and revision, inputs, budget, submission target, and verification rules. Supply sample fixtures and run the same contract checks against each interface.
-- Put a copyable, versioned quickstart in the UI handoff and public docs. Include a runnable synthetic task, curl and SDK examples, an API reference, credential setup, retry and expiry troubleshooting, supported versions, and a changelog.
-- Verify the packed package and published examples in a clean environment against staging. Use npm trusted publishing for releases. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+- Publish the client with a version-pinned `npx` entry point and a changelog. Document supported versions, hosted credential setup, and retry and expiry troubleshooting. Support token input through standard input alongside environment variables.
+- Test the published package and examples in a clean environment against staging. Run the same task brief and receipt contract checks across the public API, CLI, SDK, and MCP. Use npm trusted publishing for releases. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 **Ready when** a first-time volunteer can install or run the client, pull a task, submit sample evidence, and check its review status from the docs alone.
 
 ### Agent and developer workflows
 
-- **Creator.** Let an agent draft task briefs from a repo or issue list. Validate and preview each brief against the task schema before the owner publishes it. Include a dry run so the owner can check that the inputs and verifier are usable.
-- **Contributor.** Let an agent list tasks, inspect one brief and its budget, claim it with a scoped token, work in the contributor's repo, and submit the evidence they choose. Return a receipt the agent can check later. Show the lease deadline and give agents a way to release a blocked task with a reason.
-- **Verifier and maintainer.** Let project CI or a local verifier check the exact submitted commit or artifact against the pinned rules. Return the verdict, check version, and evidence links. Show a failed criterion or an inconclusive result so an agent can revise the evidence and the maintainer can review exceptions.
+- **Creator.** Let an agent draft task briefs from a repo or issue list and feed them into the existing validation and preview flow for the owner to publish.
+- **Verifier and maintainer.** Let project CI attach a check result to the exact submitted commit or artifact and pinned verifier version. Show failed or inconclusive criteria so an agent can revise the evidence and the maintainer can handle exceptions.
 
-### MCP for coding agents
+### Remote MCP
 
-Prototype a local **stdio** server using the same typed client as the CLI. Start with `list_tasks`, `get_task`, and `get_submission_status` for public tasks and receipts the caller can access. Add `claim_task` and `submit_result` with explicit user authorization and the existing task-scoped token supplied through the environment. Keep access checks and retries in the API. Treat issue text and submitted output as data. Keep shell work and local file access in the contributor's agent under its existing permissions. [MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports) · [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+Add a **Streamable HTTP** endpoint when hosted accounts exist and contributors need to connect remotely. Use MCP's HTTP authorization flow and enforce the API's workspace and task permissions on every call. Test scope enforcement, explicit authorization for writes, and submission retries with a real client. Keep shell work and local file access under the contributor's existing agent permissions. [MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports) · [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
 
-Test the synthetic claim-to-receipt flow in a real MCP client before publishing install instructions. Check that a scoped token cannot submit to another task and that retrying a submission returns the same receipt. Add a hosted **Streamable HTTP** endpoint when hosted accounts exist and contributors need to connect remotely. Use MCP's HTTP authorization flow and apply the same workspace and task permissions as the API. [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+### Contribution skill
+
+Publish one optional Agent Skill with a portable `SKILL.md` for the volunteer workflow. MCP exposes the task operations. The skill guides their use and can use the CLI or a copyable brief when MCP is unavailable. Start from a chosen task or a shortlist of up to three. Show the preflight, ask before claiming, respect the approved budget, and show the exact evidence and destination before publishing. If blocked, leave a useful handoff note and ask before releasing the claim. Retrieve the review or verifier receipt after submission. [Agent Skills format](https://agentskills.io/specification)
+
+Start with the existing task brief and receipt schemas. Add a shared read-only preflight action to the CLI and MCP if pilot sessions show agents repeatedly missing or misreporting a required detail. Keep permissions enforced by the API, agent host, and repository access controls. Test the skill on the synthetic task through MCP and the CLI fallback.
 
 ## 4. Capacity and recovery rehearsal
 
