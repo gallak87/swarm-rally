@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 220" role="img" aria-labelledby="title desc">
+  <title id="title">Sample top cancer sites among women aged 50+</title>
+  <desc id="desc">Synthetic sample data. Breast 26.3%. Lung 15.8%. Colorectal 13.2%.</desc>
+  <style>
+    text { font: 13px system-ui, sans-serif; fill: #37423a; }
+    .small { font-size: 11px; fill: #57685c; }
+    .value { font-weight: 650; }
+  </style>
+  <text class="small" x="16" y="19">SYNTHETIC SAMPLE DATA</text>
+  <g>
+    <text x="16" y="67">Breast</text>
+    <rect x="179" y="50" width="260" height="24" rx="4" fill="#e8eee3"/>
+    <rect x="179" y="50" width="228.07017543859646" height="24" rx="4" fill="#77849a"/>
+    <text class="value" x="451" y="67">26.3%</text>
+  </g>
+  <g>
+    <text x="16" y="116">Lung</text>
+    <rect x="179" y="99" width="260" height="24" rx="4" fill="#e8eee3"/>
+    <rect x="179" y="99" width="136.8421052631579" height="24" rx="4" fill="#4a7139"/>
+    <text class="value" x="451" y="116">15.8%</text>
+  </g>
+  <g>
+    <text x="16" y="165">Colorectal</text>
+    <rect x="179" y="148" width="260" height="24" rx="4" fill="#e8eee3"/>
+    <rect x="179" y="148" width="114.03508771929823" height="24" rx="4" fill="#7c629c"/>
+    <text class="value" x="451" y="165">13.2%</text>
+  </g>
+</svg>

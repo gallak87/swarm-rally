@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 220" role="img" aria-labelledby="title desc">
+  <title id="title">Sample cancer share of deaths by age</title>
+  <desc id="desc">Synthetic sample data. Age 0–14: 8.0%, 9.0%, 7.0%, 8.0%. Age 15–49: 18.0%, 20.0%, 23.0%, 25.0%. Age 50+: 15.0%, 16.0%, 18.0%, 19.0%.</desc>
+  <style>
+    text { font: 13px system-ui, sans-serif; fill: #37423a; }
+    .small { font-size: 11px; fill: #57685c; }
+    .value { font-weight: 650; }
+  </style>
+  <text class="small" x="16" y="19">SYNTHETIC SAMPLE DATA</text>
+  <g>
+    <line x1="65" x2="527" y1="165" y2="165" stroke="#dce5dc"/>
+    <text class="small" x="55" y="169" text-anchor="end">0%</text>
+  </g>
+  <g>
+    <line x1="65" x2="527" y1="123.5" y2="123.5" stroke="#dce5dc"/>
+    <text class="small" x="55" y="127.5" text-anchor="end">10%</text>
+  </g>
+  <g>
+    <line x1="65" x2="527" y1="82" y2="82" stroke="#dce5dc"/>
+    <text class="small" x="55" y="86" text-anchor="end">20%</text>
+  </g>
+  <g>
+    <line x1="65" x2="527" y1="40.499999999999986" y2="40.499999999999986" stroke="#dce5dc"/>
+    <text class="small" x="55" y="44.499999999999986" text-anchor="end">30%</text>
+  </g>
+  <g>
+    <polyline points="66,131.8 207.53846153846155,127.65 349.0769230769231,135.95 526,131.8" stroke="#77849a" stroke-width="2.5" fill="none"/>
+    <circle cx="66" cy="131.8" r="4" fill="#77849a"/>
+    <circle cx="207.53846153846155" cy="127.65" r="4" fill="#77849a"/>
+    <circle cx="349.0769230769231" cy="135.95" r="4" fill="#77849a"/>
+    <circle cx="526" cy="131.8" r="4" fill="#77849a"/>
+    <line x1="66" x2="81" y1="208" y2="208" stroke="#77849a" stroke-width="2.5"/>
+    <text class="small" x="87" y="212">Age 0–14</text>
+  </g>
+  <g>
+    <polyline points="66,90.3 207.53846153846155,82 349.0769230769231,69.55 526,61.249999999999986" stroke="#4a7139" stroke-width="2.5" fill="none"/>
+    <circle cx="66" cy="90.3" r="4" fill="#4a7139"/>
+    <circle cx="207.53846153846155" cy="82" r="4" fill="#4a7139"/>
+    <circle cx="349.0769230769231" cy="69.55" r="4" fill="#4a7139"/>
+    <circle cx="526" cy="61.249999999999986" r="4" fill="#4a7139"/>
+    <line x1="199" x2="214" y1="208" y2="208" stroke="#4a7139" stroke-width="2.5"/>
+    <text class="small" x="220" y="212">Age 15–49</text>
+  </g>
+  <g>
+    <polyline points="66,102.75 207.53846153846155,98.6 349.0769230769231,90.3 526,86.14999999999999" stroke="#7c629c" stroke-width="2.5" fill="none"/>
+    <circle cx="66" cy="102.75" r="4" fill="#7c629c"/>
+    <circle cx="207.53846153846155" cy="98.6" r="4" fill="#7c629c"/>
+    <circle cx="349.0769230769231" cy="90.3" r="4" fill="#7c629c"/>
+    <circle cx="526" cy="86.14999999999999" r="4" fill="#7c629c"/>
+    <line x1="332" x2="347" y1="208" y2="208" stroke="#7c629c" stroke-width="2.5"/>
+    <text class="small" x="353" y="212">Age 50+</text>
+  </g>
+  <text class="small" x="66" y="185" text-anchor="middle">2003</text>
+  <text class="small" x="207.53846153846155" y="185" text-anchor="middle">2007</text>
+  <text class="small" x="349.0769230769231" y="185" text-anchor="middle">2011</text>
+  <text class="small" x="526" y="185" text-anchor="middle">2016</text>
+</svg>

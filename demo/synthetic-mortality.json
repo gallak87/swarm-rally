@@ -1,0 +1,24 @@
+{
+  "label": "Synthetic sample data",
+  "flow": {
+    "allDeaths": 1200,
+    "cancerDeaths": 252,
+    "includedDeaths": 206
+  },
+  "womenByAge": [
+    { "age": "0–14", "allDeaths": [100, 100, 100, 100], "cancerDeaths": [8, 9, 7, 8] },
+    { "age": "15–49", "allDeaths": [100, 100, 100, 100], "cancerDeaths": [18, 20, 23, 25] },
+    { "age": "50+", "allDeaths": [200, 200, 200, 200], "cancerDeaths": [30, 32, 36, 38] }
+  ],
+  "years": [2003, 2007, 2011, 2016],
+  "siteDeathsWomen50Plus2016": {
+    "allCancerDeaths": 38,
+    "namedSites": {
+      "Breast": 10,
+      "Lung": 6,
+      "Colorectal": 5,
+      "Pancreas": 4
+    },
+    "other": 13
+  }
+}

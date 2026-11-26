@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-mode="workspace">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151412">
+  <title>Swarm Rally</title>
+  <link rel="icon" type="image/svg+xml" href="./rally.svg">
+  <script>
+    try {
+      if (localStorage.getItem('rally-theme') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+        document.querySelector('meta[name="theme-color"]').content = '#f5f2ed';
+      }
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="app">
+    <main class="loading">Opening Swarm Rally…</main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

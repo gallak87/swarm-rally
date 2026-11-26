@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>Swarm Rally glider</title>
+  <rect width="40" height="40" rx="10" fill="#2b221d"/>
+  <rect x="0.5" y="0.5" width="39" height="39" rx="9.5" fill="none" stroke="#664536"/>
+  <g fill="#493329">
+    <rect x="8" y="8" width="6" height="6" rx="1"/>
+    <rect x="26" y="8" width="6" height="6" rx="1"/>
+    <rect x="8" y="17" width="6" height="6" rx="1"/>
+    <rect x="17" y="17" width="6" height="6" rx="1"/>
+  </g>
+  <g fill="#f4a277">
+    <rect x="17" y="8" width="6" height="6" rx="1"/>
+    <rect x="26" y="17" width="6" height="6" rx="1"/>
+    <rect x="8" y="26" width="6" height="6" rx="1"/>
+    <rect x="17" y="26" width="6" height="6" rx="1"/>
+  </g>
+  <rect x="26" y="26" width="6" height="6" rx="1" fill="#ffd7a7"/>
+</svg>
