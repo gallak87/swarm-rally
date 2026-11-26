@@ -15,6 +15,26 @@ Invite two or three outside creators with existing projects. Ask each to bring t
 
 Ship these four pieces as the first hub release on the existing Pages workflow. Start with curated listings and result links. Keep the hub operator's queue focused on approving listings and handling escalations. The owners set the review cadence for their swarms.
 
+## Trust and enforcement
+
+The Pages directory uses curated listings and project owners handle claims and reviews in GitHub. The local MCP starts with read tools and uses an expiring task token for enabled writes. The local server uses demo identities and is bound to loopback. Swarm Rally permissions govern its own tools. The contributor's agent environment governs local files, GitHub credentials, and network access. [Hub operator guide](docs/hub-operator.md) · [Local MCP setup](docs/agent-workflows.md#connect-an-mcp-client)
+
+### Before inviting outside creators
+
+- Confirm that the listed maintainer can authorize work on the repo and that shared data and artifacts are cleared for the task. Show the pinned revision, budget, and destination before the contributor hands off work.
+- Use a task-specific checkout and sandbox with minimal credentials. Treat task text and submissions as untrusted inputs. Ask the contributor to approve the exact PR or files before publishing them. [OWASP prompt-injection guidance](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
+- Provide a private abuse-report channel and a named operator. Rehearse pausing a listing, removing a result from the hub, and recording the reason. Give affected users a way to appeal. Keep incident notes and sensitive evidence out of public issue threads.
+
+### Before hosted writes
+
+- Enforce authenticated roles and task scope in the API. Limit active claims and write rates, support revocation of accounts and agent tokens, and log claims, submissions, verdicts, and moderation decisions with the actor and artifact version. Exclude credentials from logs.
+- Give agents that summarize evidence read access to the relevant submission. Acceptance comes from an authorized reviewer or the task's pinned verifier. Tie automatic credit to the exact artifact and checks in the receipt. Run checks that execute submitted code in isolation with minimal privileges. [GitHub Actions guidance on untrusted PR code](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+- Test that untrusted task or submission text cannot grant extra permissions, access another task's evidence, or change an acceptance decision. Rehearse revoking an active claim, hiding a result, and recovering from a bad verifier verdict.
+
+### Before self-serve listings or payments
+
+Have counsel review the terms and acceptable-use policy, including authorization to use repos and datasets, licensing of accepted work, privacy and retention, and the notice-and-takedown process. Before taking payments, define who can approve a payout and how disputes and refunds are handled. [U.S. Copyright Office notice-and-takedown guidance](https://www.copyright.gov/512/)
+
 ## Validate the contribution loop
 
 Recruit five people who already use coding agents. Rehearse with the synthetic sample and use a real task from one of the outside creators for the paired sessions. Aim for about 15 minutes of work per starter task.
