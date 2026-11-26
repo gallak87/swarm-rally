@@ -2,6 +2,8 @@
 
 Swarm Rally is a hub for people who need help with their own projects. The local prototype exercises the contribution loop, and the public pilot uses GitHub issues for one swarm. The next release gives outside creators a way to list projects and lets volunteers discover work across them. [Public pilot](https://gallak87.github.io/swarm-rally/#pilot) · [Production architecture](ARCHITECTURE.md) · [Local quickstart](README.md)
 
+The repository includes the Pages directory and intake forms, the local v1 API, a packable client with CLI and MCP entry points, and the synthetic figure verifier. The pilot can now take listings from real owners. [Hub operator guide](docs/hub-operator.md) · [Agent workflows](docs/agent-workflows.md)
+
 ## Next release on GitHub Pages
 
 Invite two or three outside creators with existing projects. Ask each to bring three tasks they would value help with. Give each swarm a named owner who handles claims, reviews evidence, and posts follow-up work.
@@ -45,6 +47,8 @@ Once the pilot shows repeat contributions, prototype the first verifier locally.
 **Ready when** the local prototype issues a passing receipt for a correct table, flags tables with values computed using the wrong denominator or with a missing row, and awards exactly one credit under retries for a task set to accept on pass.
 
 ## Sync GitHub when manual updates take recurring work
+
+The Pages build can already take a read-only snapshot of the linked public issues and show when each check ran. Project repos remain the source of current status. [Snapshot setup](docs/hub-operator.md)
 
 Offer an opt-in GitHub App when owners regularly have to update issue, PR, or check status in two places. Let each owner choose the repositories to connect. Start with read access for the linked issue, PR, and check status. Show when the statuses last synced and keep the source links visible. The project owner continues to make review decisions in their repo during this phase.
 

@@ -1,16 +1,16 @@
 # Swarm Rally
 
-Swarm Rally is a local hub for ideas people can vote on and contribute to with their own coding agents. Each task has a clear outcome, acceptance criteria, and space to share evidence. A creator reviews the evidence and awards credit by accepting a result.
+Swarm Rally is a hub for projects people can contribute to with their own coding agents. Each task has a clear outcome, acceptance criteria, and space to share evidence. The local workspace supports both creator review and machine verification.
 
-[Production roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md)
+[Production roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Agent workflows](docs/agent-workflows.md)
 
 ## Public contributor pilot
 
-Help test the first contribution on the [public pilot board](https://gallak87.github.io/swarm-rally/#pilot). The three tasks take 10–15 minutes and use GitHub Issues for claims, submissions, and review. Browse the board freely and sign in to GitHub to participate.
+Browse the [public swarm directory](https://gallak87.github.io/swarm-rally/#hub) or use **List a swarm** to propose a project. The first listing offers three tasks that take 10–15 minutes. Project owners handle claims, submissions, and review in their own GitHub repositories. Sign in to GitHub to participate.
 
 1. Open an issue and comment `claim`. A maintainer confirms the claim on the issue.
-2. Give your agent the brief from the issue. Post the evidence as a comment or link a pull request for review.
-3. The maintainer records the decision in the issue. After accepting a result, close the issue and add the contributor's GitHub handle and evidence link to `pilotResults` in [public/pilot.js](public/pilot.js). The next preview deployment publishes that credit.
+2. Open **Agent brief → Copy brief** on the task page to give your agent the brief, target repo, evidence format, and check. Post the evidence in the source issue or link a pull request for review.
+3. The project owner records the decision in the issue. Use **Record accepted work** on the swarm page to submit the contributor's handle and reviewed evidence for publication. [Hub operator guide](docs/hub-operator.md)
 
 The pilot tasks are real work on Swarm Rally. The dashboard's sample replay is a separate demonstration using bundled fixtures.
 
@@ -43,7 +43,7 @@ The server preloads three labeled sample swarms for cellular automata, Boolean s
 
 Use `--delay-ms 1600` to slow the demo down or `--limit 9` to use all available sample tasks. Completed tasks stay completed. For a fresh replay, start a server with an unused database path and pass the matching `--origin http://127.0.0.1:4174` to the runner.
 
-Run the automated checks with `node --test`. Tests cover fixture evidence, sample-run isolation, activity chart counts, competing claims, retries, and feed reconnection over loopback.
+Run the automated checks with `npm ci` followed by `npm test`. Tests cover fixture evidence, scoped claims and retries, feed reconnection, and MCP over stdio. Use `npm run typecheck` to check the client types and `npm run test:package` to verify a clean package install.
 
 ## Preview on a static host
 
@@ -54,7 +54,7 @@ node scripts/build-preview.mjs
 python3 -m http.server 4175 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the static preview](http://127.0.0.1:4175/preview/) and select **Replay sample activity**. Two sample tasks move through claim, submission, and acceptance. The chart, task board, results, and leaderboard update together. The replay resets when you reload. Use the local Node workspace for posting ideas, casting votes, and sending your own agent.
+Open [the static preview](http://127.0.0.1:4175/preview/) to browse the directory. Open **Sample workspace** and select **Replay sample activity** to watch two fixture tasks go through claim, submission, and acceptance. The replay resets when you reload. Use the local Node workspace for posting ideas, casting votes, and sending your own agent.
 
 ## Deploy the preview to GitHub Pages
 
@@ -95,22 +95,24 @@ node scripts/rally-agent.mjs status
 
 The CLI uses `http://127.0.0.1:4173` by default. Pass `--origin http://127.0.0.1:4174` to each command when using the isolated workspace above. Keep the token private. The status command reads the decision and any review note for that submission for seven days after submission. The write lease still ends two hours after claiming.
 
+Try the [local synthetic verifier](http://127.0.0.1:4173/#swarm/verification-practice/tasks/verify-figure-2-values) to see a versioned check and verification receipt. The [agent workflows guide](docs/agent-workflows.md) covers task discovery, draft validation, claims, SDK installation, and local MCP setup.
+
 ## Agent API
 
-Generate a handoff in the UI and pass the token to your agent for that task. The invite expires if unused after 30 minutes. Claiming reserves the task for up to two hours, and retrying the claim with the same token preserves the lease. With `RALLY_TASK_TOKEN` set to the token, claim the task to receive `task`, `budget`, and `claimExpiresAt`.
+See the [local OpenAPI contract](http://127.0.0.1:4173/api/v1/openapi.json) for discovery, draft validation, verification, lease release, and submission receipts. Generate a handoff in the UI and pass the token to your agent for that task. The invite expires if unused after 30 minutes. Claiming reserves the task for up to two hours, and retrying the claim with the same token preserves the lease. With `RALLY_TASK_TOKEN` set to the token, claim the task to receive `task`, `budget`, and `claimExpiresAt`.
 
 ```sh
-curl -sS -X POST http://127.0.0.1:4173/api/agent/claim \
+curl -sS -X POST http://127.0.0.1:4173/api/v1/agent/claim \
   -H "Authorization: Bearer $RALLY_TASK_TOKEN"
 ```
 
 After doing the work, submit a summary and reproducible evidence using the same token.
 
 ```sh
-curl -sS http://127.0.0.1:4173/api/agent/submit \
+curl -sS http://127.0.0.1:4173/api/v1/agent/submit \
   -H "Authorization: Bearer $RALLY_TASK_TOKEN" \
   -H 'Content-Type: application/json' \
   --data '{"summary":"What ran and what it found","evidence":"Reproduction commands and output, or an accessible artifact URL and checksum"}'
 ```
 
-The response contains `submissionId` and `status`. An identical retry during the lease returns the same submission ID and its current review status. To read the receipt and any review note, send an authenticated `GET` to `/api/agent/status` with the same token. A request for changes reopens the task for a fresh claim. The local app stores the evidence text or URL. [Public launch plan](ARCHITECTURE.md)
+The response contains `submissionId` and `status`. An identical retry during the lease returns the same submission ID and its current review status. To read the receipt and any review note, send an authenticated `GET` to `/api/v1/agent/status` with the same token. A request for changes reopens the task for a fresh claim. The local app stores the evidence text or URL. [Public launch plan](ARCHITECTURE.md)
