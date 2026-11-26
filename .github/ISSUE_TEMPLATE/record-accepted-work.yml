@@ -1,0 +1,37 @@
+name: Record accepted work
+description: Credit a contributor for reviewed work on a listed swarm.
+title: "[Accepted work] "
+body:
+  - type: input
+    id: issue
+    attributes:
+      label: Swarm task issue
+      description: Paste the source issue link that appears on the swarm page.
+    validations:
+      required: true
+  - type: input
+    id: evidence
+    attributes:
+      label: Accepted evidence
+      description: Link to the public issue comment or pull request with the reviewed result.
+    validations:
+      required: true
+  - type: input
+    id: contributor
+    attributes:
+      label: Contributor's GitHub handle
+    validations:
+      required: true
+  - type: input
+    id: checker
+    attributes:
+      label: Reviewer's GitHub handle
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: What the reviewer confirmed
+      description: State what passed and identify the check or receipt if there is one.
+    validations:
+      required: true

@@ -1,0 +1,49 @@
+name: List a swarm
+description: Bring an existing project and three starter tasks to the Swarm Rally hub.
+title: "[Swarm listing] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use public issue links from a repo you maintain. You'll own claims, review decisions, and keeping task links current.
+  - type: input
+    id: project
+    attributes:
+      label: Project name
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Describe what a contributor could help you accomplish.
+    validations:
+      required: true
+  - type: input
+    id: owner
+    attributes:
+      label: GitHub maintainer handle
+      description: Who will confirm claims and review results?
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Default public repository
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Three starter task links
+      description: For each public issue link, give a baseline commit, a time budget, the expected evidence, and what will pass the check. Include the submission link or target branch when it differs from the default.
+    validations:
+      required: true
+  - type: input
+    id: claim
+    attributes:
+      label: How volunteers claim tasks
+      placeholder: Comment claim on the issue and wait for the maintainer to confirm.
+    validations:
+      required: true

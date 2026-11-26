@@ -1,26 +1,45 @@
-export const pilotTasks = [
-  {
-    number: 1,
-    minutes: 10,
-    title: 'Check the preview’s keyboard-only task path',
-    summary: 'Use the keyboard to reach a task from the preview, find its success criteria, and open its evidence.',
-    evidence: 'Report your browser, OS, key sequence, and any missing or misplaced focus.',
-  },
-  {
-    number: 2,
-    minutes: 10,
-    title: 'Verify the three bundled evidence figures reproduce',
-    summary: 'Regenerate the three SVGs with Node 22 and compare them with the bundled figures.',
-    evidence: 'Share the commands, figure comparisons, and one calculation from the synthetic counts.',
-  },
-  {
-    number: 3,
-    minutes: 15,
-    title: 'Test recovery after a creator requests changes',
-    summary: 'Run a local handoff, request a revision, and check that a contributor can claim the reopened task.',
-    evidence: 'Show the review note, successful revised submission, and one point after acceptance.',
-  },
-];
-
-// Add results after a maintainer accepts the evidence on GitHub.
-export const pilotResults = [];
+export const pilotSwarm = {
+  id: 'swarm-rally',
+  title: 'Make the first Swarm Rally contribution easier',
+  goal: 'Find what makes the first agent handoff hard to navigate, reproduce, or review.',
+  owner: 'gallak87',
+  repo: 'gallak87/swarm-rally',
+  revision: 'f92008282f35a576407f9ed9f4398c83c9d3162a',
+  claim: 'Comment claim on the GitHub issue and wait for the maintainer to confirm.',
+  tasks: [
+    {
+      id: 'keyboard-path',
+      number: 1,
+      minutes: 10,
+      title: 'Check the preview’s keyboard-only task path',
+      instructions: 'Use the keyboard to reach a task from the preview, find its success criteria, and open its evidence.',
+      input: 'Pages preview and its sample replay. Record the deployed revision if you use the live preview.',
+      expectedArtifact: 'A short report with browser, OS, exact key sequence, and any missing or misplaced focus.',
+      check: 'Repeat the reported sequence and confirm where focus lands.',
+      criteria: 'A reviewer can repeat the sequence and confirm either expected focus or a specific failure.',
+    },
+    {
+      id: 'reproduce-figures',
+      number: 2,
+      minutes: 10,
+      title: 'Verify the three bundled evidence figures reproduce',
+      instructions: 'Regenerate the three SVGs with Node 22 and compare them with the bundled figures.',
+      input: 'The synthetic counts and reproduction commands in demo/DEMO.md, at the listed revision.',
+      expectedArtifact: 'The commands you ran, the figure comparisons, and one calculation from the synthetic counts.',
+      check: 'Recreate each SVG and compare its bytes. Recalculate the reported value directly from the counts.',
+      criteria: 'The rerun reproduces all three fixtures and the independent calculation agrees, or the report isolates a reproducible mismatch.',
+    },
+    {
+      id: 'recover-after-review',
+      number: 3,
+      minutes: 15,
+      title: 'Test recovery after a creator requests changes',
+      instructions: 'Run a local handoff, request a revision, and check that a contributor can claim the reopened task.',
+      input: 'A fresh local workspace seeded by the listed revision. Use the bundled mortality trend task.',
+      expectedArtifact: 'The review note, the revised submission receipt, and the score after acceptance.',
+      check: 'Repeat the sequence in an isolated local workspace with the same seed.',
+      criteria: 'The task reopens, the feedback is visible to the original contributor, and the accepted revision awards one point.',
+    },
+  ],
+  results: [],
+};

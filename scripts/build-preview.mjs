@@ -5,11 +5,13 @@ import { liveDemoSwarms, runLiveDemoTask } from '../demo/live-seeds.mjs';
 import { runDemoTask } from '../demo/reproduce.mjs';
 import { demoSwarm } from '../demo/seed.mjs';
 import { openStore, users } from '../lib/store.mjs';
+import { validateCatalog } from '../public/swarm-catalog.js';
+import { syncGitHubIssues } from './sync-github-issues.mjs';
 
-const publicFiles = ['app.js', 'pilot.js', 'timeline.js', 'styles.css', 'rally.svg'];
+const publicFiles = ['app.js', 'pilot.js', 'swarm-catalog.js', 'timeline.js', 'styles.css', 'rally.svg'];
 const demoFiles = [
   'DEMO.md', 'live-seeds.mjs', 'reproduce.mjs', 'synthetic-mortality.json',
-  'sample-flow.svg', 'sample-sites.svg', 'sample-trends.svg',
+  'sample-flow.svg', 'sample-sites.svg', 'sample-trends.svg', 'figure-2-values.v1.json',
 ];
 const output = new URL('../dist/preview/', import.meta.url);
 const demoOutput = new URL('demo/', output);
@@ -84,13 +86,17 @@ const marker = 'data-mode="workspace"';
 if (!index.includes(marker)) throw new Error('Preview mode marker is missing from public/index.html.');
 const previewIndex = index.replace(marker, 'data-mode="preview"');
 
+validateCatalog();
 await checkOutputDirectory(output, ['index.html', 'preview.json', '.nojekyll', ...publicFiles], ['demo']);
 await checkOutputDirectory(demoOutput, demoFiles);
 const frames = buildFrames();
+const issueStatuses = process.env.RALLY_SYNC_GITHUB === '1'
+  ? await syncGitHubIssues({ token: process.env.GITHUB_TOKEN, ownRepository: process.env.GITHUB_REPOSITORY })
+  : {};
 await mkdir(demoOutput, { recursive: true });
 await Promise.all([
   writeFile(new URL('index.html', output), previewIndex),
-  writeFile(new URL('preview.json', output), JSON.stringify({ frames })),
+  writeFile(new URL('preview.json', output), JSON.stringify({ frames, issueStatuses })),
   writeFile(new URL('.nojekyll', output), ''),
   ...publicFiles.map(file => copyFile(new URL(`../public/${file}`, import.meta.url), new URL(file, output))),
   ...demoFiles.map(file => copyFile(new URL(`../demo/${file}`, import.meta.url), new URL(file, demoOutput))),
