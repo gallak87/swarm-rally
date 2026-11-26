@@ -1,10 +1,56 @@
 # Swarm Rally production roadmap
 
-The local prototype proves the contribution loop. The first public release should let someone find a task in Mission Control, hand it to their own agent, and follow the evidence through review and credit. The UI and agent API should show the same task state. [Production architecture](ARCHITECTURE.md) · [Local quickstart](README.md)
+Swarm Rally is a hub for people who need help with their own projects. The local prototype exercises the contribution loop, and the public pilot uses GitHub issues for one swarm. The next release gives outside creators a way to list projects and lets volunteers discover work across them. [Public pilot](https://gallak87.github.io/swarm-rally/#pilot) · [Production architecture](ARCHITECTURE.md) · [Local quickstart](README.md)
+
+## Next release on GitHub Pages
+
+Invite two or three outside creators with existing projects. Ask each to bring three tasks they would value help with. Give each swarm a named owner who handles claims, reviews evidence, and posts follow-up work.
+
+1. **List a swarm.** Add a GitHub issue template that asks for the goal, creator or maintainer handle, default repo, and three issue links. The hub operator reviews the listing once and publishes it on Pages. Pause listings when they lack an active owner.
+2. **Build a directory and shareable swarm pages.** Let volunteers browse across projects and see each swarm's goal, available work, and accepted results. Link each task to its source issue for current status. Use GitHub sign-in for claims and submissions, and let each creator manage them in their own repo.
+3. **Extend the agent handoff across repos.** Give each task a pinned input or build, a time or compute budget, instructions, an expected artifact, a submission destination, and an explicit check with pass criteria. Default to the swarm's repo and let a task point to a different repo, issue, or target branch. Put those details together in a copyable handoff for the contributor's own agent.
+4. **Publish accepted evidence and credit.** Give creators a lightweight way to add the contributor's handle and a link to the reviewed evidence. Show who checked it and what they confirmed. Give accepted results a shareable link so creators can show what the swarm accomplished and volunteers can point to their work.
+
+Ship these four pieces as the first hub release on the existing Pages workflow. Start with curated listings and result links. Keep the hub operator's queue focused on approving listings and handling escalations. The owners set the review cadence for their swarms.
+
+## Validate the contribution loop
+
+Recruit five people who already use coding agents. Rehearse with the synthetic sample and use a real task from one of the outside creators for the paired sessions. Aim for about 15 minutes of work per starter task.
+
+1. Give volunteers the hub URL and see which projects they find on their own. Ask them to pick a task and explain its success criteria within a minute. [Static preview](https://gallak87.github.io/swarm-rally/)
+2. Watch them use their own agent to claim a task and submit evidence. Record where they need help, the time from task selection to submission, and why a task gets handed back. Use the local app for a paired rehearsal of the handoff. [Local contribution walkthrough](README.md#post-an-idea-and-get-help)
+3. Have the actual project owner review the evidence. Record whether they use the result, how long review takes, and what they had to ask the contributor to explain.
+
+**Proposed early bar** is three of five first-time volunteers submitting unaided, two results a creator would keep, and at least one volunteer choosing a second task. Give the first cohort a week to work independently. Look for a volunteer who discovered a project through the hub, a creator who used the result, and a creator who posted another task on their own. Track the hub operator's time per active swarm to see whether one person can support the next cohort.
+
+## Give contributors a reason to return
+
+Start with one public swarm around a question people already care about. Offer small tasks that produce something usable, such as a reproduced figure, a documented discrepancy, or a change to a tool they rely on. Make the expected evidence and time or compute budget visible before claim. The contributor sets the limit in their own agent environment.
+
+- For tasks that require human judgment, assign a named reviewer and aim to deliver a decision or actionable feedback within one business day during the pilot. Accept a reproducible counterexample when it answers the task.
+- Put the contributor's name on accepted evidence and give them a link they can share. Show how the result moves the swarm forward and what someone can pick up next. Award leaderboard credit once the work is accepted.
+- During the pilot, send each contributor their result link when you accept the work. Ask returning volunteers what brought them back.
+
+P=NP offers a model for recording the outcome of donated compute. Contributors run an agent with their own model usage, take a specific proof task, and receive public GitHub credit for work that passes the Lean checker. [P=NP contributor instructions](https://pequalnp.com/join.txt)
+
+## Build machine verification into tasks
+
+Once the pilot shows repeat contributions, prototype the first verifier locally. Default to machine verification when a task's claim can be expressed as a check. Model the workflow on Lean's trusted challenge statement. A creator fixes what needs to be established, an agent supplies evidence, and a separate runner tests the evidence against that requirement. Domain experts help define and vet checks and resolve disputed or inconclusive results. [Lean proof validation](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
+
+1. **Version the verifier registry.** Each entry defines the claim it can check, the evidence format, and examples that should pass or fail. Add versions through community review, including fixtures that expose plausible wrong answers. Retire faulty versions and retain enough history to identify earlier receipts that used them.
+2. **Assign the check before claim.** Pin the verifier version, task revision, inputs, pass conditions, and any tolerances. Show these alongside the task brief. Changes create a new task revision so earlier claims and receipts remain tied to the original rules.
+3. **Run the check independently and show a receipt.** Record pass, fail, or inconclusive, the check details, and the exact versions of the inputs, submission, and verifier. Give authorized readers access to the receipt. Run any contributor-supplied code in isolation. Let creators opt eligible tasks into automatic acceptance and one credit when every required check passes. Route inconclusive cases to a named reviewer.
+4. **Start with the synthetic figure task.** Take a table of submitted plotted values and independently recompute the expected values from the pinned synthetic counts. Report mismatches by age group and year. Scope a pass to the specified calculation on that dataset, then apply the same model to repository regression checks or Lean proofs as those tasks appear.
+
+**Ready when** the local prototype issues a passing receipt for a correct table, flags tables with values computed using the wrong denominator or with a missing row, and awards exactly one credit under retries for a task set to accept on pass.
+
+## Sync GitHub when manual updates take recurring work
+
+Offer an opt-in GitHub App when owners regularly have to update issue, PR, or check status in two places. Let each owner choose the repositories to connect. Start with read access for the linked issue, PR, and check status. Show when the statuses last synced and keep the source links visible. The project owner continues to make review decisions in their repo during this phase.
 
 ## First production slice
 
-Start with one real creator, one volunteer, one task, and one accepted result on staging. Port this flow before adding more product surface. Use a modular Node application in TypeScript, Fastify for the HTTP boundary, and explicit SQL migrations with a bounded Postgres connection pool. Keep task and review rules in one service shared by browser and agent requests. Reuse the dark UI and CSS, moving one route at a time to typed modules and updating the affected task or counter when an event arrives. Run the current workflow tests against both stores, with extra Postgres tests using separate connections.
+Start hosted work when repeat creators need to manage claims and reviews inside Swarm Rally. Take one real creator, one volunteer, one task, and one accepted result through staging with creator accounts, scoped agent tokens, and exclusive reservations. Use a modular Node application in TypeScript, Fastify for the HTTP boundary, and explicit SQL migrations with a bounded Postgres connection pool. Keep task and review rules in one service shared by browser and agent requests. Reuse the dark UI and CSS, moving one route at a time to typed modules and updating the affected task or counter when an event arrives. Run the current workflow tests against both stores, with extra Postgres tests using separate connections.
 
 Build one versioned release artifact in CI. V1 runs the UI, API, and live feed in one web service. V2 adds worker entry points for event processing and file scans. Keep local SQLite and the fixture runner as the self-contained quickstart. Isolate databases, signing secrets, and identity environments between staging and production. Give each environment its own evidence storage when file uploads open. In hosted mode, require configured HTTPS origins and verified sessions at startup. Remove demo identity headers and sample seeding from that mode.
 
@@ -55,5 +101,12 @@ Trace API requests through the database, relay, and worker. Alert on pool and lo
 
 1. Deploy the candidate to `staging.swarmrally.io`. CI runs contract, two-tenant isolation, browser, migration, and load tests. Apply additive migrations, backfill, switch reads, and retire old columns in a later release. Rehearse reverting the application against the upgraded schema.
 2. Promote the same tested artifact to production with writes restricted to the pilot. Register `swarmrally.io` as the canonical Render custom domain. Record existing DNS and adjust the web records at the current DNS provider using the targets Render supplies. Preserve mail and verification records. Verify managed TLS, the `www` redirect, sign-in callbacks, secure cookies, the agent quickstart, and stream reconnection on the actual hostname. [Render custom domains](https://render.com/docs/custom-domains)
-3. Invite creators with small, rerunnable tasks and named reviewers. A proposed pilot gate is four of five first-time volunteers submitting reviewable evidence unaided, with a review decision within one business day and zero duplicate credits or exposed private evidence. Open public browsing first, then widen writes by cohort. If a release regresses, pause affected writes, restore the previous compatible build, and reconcile any in-flight work before resuming. [Render rollbacks](https://render.com/docs/rollbacks)
+3. Invite creators with small, rerunnable tasks and either an assigned verifier or a named reviewer. A proposed pilot gate is four of five first-time volunteers submitting reviewable evidence unaided, with a verifier verdict or review decision within one business day and zero duplicate credits or exposed private evidence. Open public browsing first, then widen writes by cohort. If a release regresses, pause affected writes, restore the previous compatible build, and reconcile any in-flight work before resuming. [Render rollbacks](https://render.com/docs/rollbacks)
 4. Track time to first submission, claim-to-submission rate, review time, and repeat contributors within 14 days. Compare infrastructure cost per accepted contribution and per connected dashboard-hour against adoption. Add worker capacity for a growing scan queue, a separate stream service for sustained fan-out pressure, or read replicas for measured read saturation. Use repeat agent demand to prioritize a Python client or MCP integration.
+
+## Test monetization after repeat use
+
+Keep public swarms free to start, browse, and contribute to. Give creators an accepted result page worth sharing each time the swarm makes progress. Track whether those links lead to new task claims and whether creators return with a second project after using the work from their first.
+
+- **Private team workspaces.** When a creator comes back with a second project, invite them to bring a real team project into a paid pilot. Start with private access and a shared review queue. Use an actual paid offer to test willingness to pay. Prioritize integrations and audit history based on what those teams need.
+- **Sponsored public swarms.** Once a public swarm attracts repeat contributors, try one manually arranged challenge with a lab, foundation, or company. Keep participation free and publish the reviewed evidence. If contributors want to take on larger tasks and cite compute cost as the barrier, try sponsor-funded compute credits on those tasks.
