@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: read
       pages: read
     steps:
       - name: Check out source
@@ -30,9 +31,16 @@ jobs:
           package-manager-cache: false
 
       - name: Run tests
-        run: node --test
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          npm run test:package
 
       - name: Build static preview
+        env:
+          RALLY_SYNC_GITHUB: '1'
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/build-preview.mjs
 
       - name: Configure GitHub Pages

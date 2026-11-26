@@ -109,3 +109,37 @@ test('a submission receipt remains read-only after the claim expires', t => {
   now = startedAt + 7 * 24 * hour;
   assert.throws(() => store.submissionStatus(token), { status: 401, message: /receipt expired/i });
 });
+
+test('the CLI validates a draft, dry-runs a verifier, and submits a separate artifact', { timeout: 10000 }, async t => {
+  const origin = await startServer(t);
+  const taskId = 'verify-figure-2-values';
+  const directory = await mkdtemp(join(tmpdir(), 'swarm-rally-cli-figure-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const draft = fileURLToPath(new URL('../demo/swarm-draft.v1.json', import.meta.url));
+  const artifact = fileURLToPath(new URL('../demo/figure-2-values.v1.json', import.meta.url));
+  const path = join(directory, 'result.json');
+  await writeFile(path, JSON.stringify({ summary: 'Synthetic table', evidence: 'Bundled figure rerun' }));
+  let token = '';
+  async function cli(...args) {
+    const { stdout } = await exec(process.execPath, [clientPath, ...args, '--origin', origin], {
+      env: { ...process.env, RALLY_TASK_TOKEN: token },
+    });
+    return JSON.parse(stdout);
+  }
+
+  assert.equal((await cli('brief', 'validate', '--file', draft)).valid, true);
+  assert.equal((await cli('verifier', 'check', '--verifier', 'figure-2-values', '--version', '1', '--artifact', artifact)).verdict, 'pass');
+  assert.equal((await cli('task', 'pull', taskId)).status, 'open');
+  const invite = await fetch(`${origin}/api/tasks/${taskId}/invite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent: 'CLI verifier', budget: '15 minutes' }),
+  });
+  assert.equal(invite.status, 201);
+  ({ token } = await invite.json());
+  await cli('claim', '--task', taskId);
+  const receipt = await cli('submit', '--task', taskId, '--result', path, '--artifact', artifact);
+  assert.equal(receipt.status, 'accepted');
+  assert.equal(receipt.verification.verdict, 'pass');
+  assert.deepEqual(await cli('status', '--task', taskId), receipt);
+});

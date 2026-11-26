@@ -1,0 +1,39 @@
+{
+  "name": "@swarmrally/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Swarm Rally task client, CLI, and MCP server",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./client/index.d.mts",
+      "default": "./client/index.mjs"
+    }
+  },
+  "bin": {
+    "rally-agent": "./scripts/rally-agent.mjs",
+    "rally-mcp": "./scripts/rally-mcp.mjs"
+  },
+  "files": [
+    "client",
+    "scripts/rally-agent.mjs",
+    "scripts/rally-mcp.mjs"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "test:package": "node scripts/check-client-package.mjs",
+    "typecheck": "tsc --noEmit --strict --module nodenext --target es2022 test-types/client.mts",
+    "preview": "node scripts/build-preview.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "typescript": "7.0.2"
+  }
+}

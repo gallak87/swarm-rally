@@ -1,4 +1,6 @@
 /data/
 /dist/preview/
 /.codex-attachments/
+/node_modules/
+/*.tgz
 .DS_Store

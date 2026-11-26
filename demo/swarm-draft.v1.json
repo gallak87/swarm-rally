@@ -1,0 +1,23 @@
+{
+  "title": "Practice reviewing a plotted table",
+  "idea": "Check how a machine verifier reports one incorrect value in a synthetic figure.",
+  "goal": "Confirm all plotted values using the versioned synthetic counts.",
+  "inputs": "Use the synthetic counts at /demo/synthetic-mortality.json.",
+  "criteria": "The verifier confirms the table matches the specified calculation on the synthetic dataset.",
+  "status": "idea",
+  "tasks": [
+    {
+      "title": "Reproduce the synthetic Figure 2A table",
+      "description": "For each year and age group, calculate the share of all deaths attributed to cancer in the synthetic counts.",
+      "criteria": "Include each age group and year exactly once. Divide by all deaths in that group and year and round to one decimal place.",
+      "source": {
+        "input": "/demo/synthetic-mortality.json",
+        "expectedArtifact": "A JSON object with a rows array of ageGroup, year, and percent values.",
+        "submitTo": "Swarm Rally task submission",
+        "check": "figure-2-values version 1",
+        "budget": "15 minutes"
+      },
+      "verifier": { "id": "figure-2-values", "version": "1", "autoAccept": true }
+    }
+  ]
+}

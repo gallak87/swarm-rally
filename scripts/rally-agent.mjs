@@ -1,93 +1,130 @@
+#!/usr/bin/env node
 import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { createRallyClient } from '../client/index.mjs';
 
-const defaultOrigin = 'http://127.0.0.1:4173';
 const help = `Swarm Rally agent client
 
-  node scripts/rally-agent.mjs claim [--origin ${defaultOrigin}]
-  node scripts/rally-agent.mjs submit --result result.json [--origin ${defaultOrigin}]
-  node scripts/rally-agent.mjs status [--origin ${defaultOrigin}]
+  rally-agent swarms list [--limit n] [--cursor id]
+  rally-agent tasks list [--swarm id] [--status open] [--limit n] [--cursor id]
+  rally-agent task pull <id>
+  rally-agent verifiers list
+  rally-agent verifier check --verifier id --version n --artifact table.json
+  rally-agent brief validate --file draft.json
+  rally-agent claim [--task id]
+  rally-agent submit --result result.json [--artifact table.json] [--task id]
+  rally-agent status [--task id]
+  rally-agent release --reason "why the task is blocked" [--task id]
 
-Set RALLY_TASK_TOKEN from your task handoff. Claim prints the task brief and
-budget. Give submit a JSON file with summary and evidence strings. Status
-checks the review decision for that same submission. Commands print JSON.
-You can repeat a claim or resend the same result with the same token.`;
+Run from a checkout with node scripts/rally-agent.mjs in place of rally-agent.
+Commands print JSON. Use --origin for a different local port.
+Set RALLY_TASK_TOKEN from your handoff for claim, submit, status, and release.
+Keep the token private. Repeat a claim or resend identical evidence with the
+same token if the response was interrupted.`;
 
-function localOrigin(address) {
-  const origin = URL.parse(address);
-  if (!origin || origin.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(origin.hostname)
-      || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
-    throw new Error(`Use a local Swarm Rally origin, such as ${defaultOrigin}.`);
-  }
-  origin.hostname = '127.0.0.1';
-  return origin;
-}
-
-async function readResult(path) {
+async function readObject(path, label) {
+  if (!path) throw new Error(`Supply ${label} as a JSON file.`);
   const info = await stat(path);
   if (!info.isFile() || info.size > 256 * 1024) {
-    throw new Error('The result must be a regular JSON file no larger than 256 KiB.');
+    throw new Error(`${label} must be a regular JSON file no larger than 256 KiB.`);
   }
-  const contents = await readFile(path, 'utf8');
-  let result;
+  const text = await readFile(path, 'utf8');
+  let data;
   try {
-    result = JSON.parse(contents);
+    data = JSON.parse(text);
   } catch {
-    throw new Error('The result file must contain valid JSON.');
+    throw new Error(`${label} must contain valid JSON.`);
   }
-  const { summary, evidence } = result ?? {};
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(`${label} must contain a JSON object.`);
+  }
+  return data;
+}
+
+async function readResult(resultPath, artifactPath) {
+  const { summary, evidence, artifact } = await readObject(resultPath, 'The result');
   if (![summary, evidence].every(value => typeof value === 'string' && value.trim() && value.trim().length <= 4000)) {
     throw new Error('The result needs summary and evidence strings of 1–4,000 characters each.');
   }
-  return { summary: summary.trim(), evidence: evidence.trim() };
+  if (artifactPath && artifact !== undefined) throw new Error('Supply the artifact in the result or with --artifact.');
+  return {
+    summary: summary.trim(),
+    evidence: evidence.trim(),
+    artifact: artifactPath ? await readObject(artifactPath, 'The artifact') : artifact,
+  };
 }
+
+const common = new Set(['help', 'origin']);
+const actions = {
+  'swarms list': { options: ['limit', 'cursor'], run: (client, values) => client.listSwarms(values) },
+  'tasks list': {
+    options: ['swarm', 'status', 'limit', 'cursor'],
+    run: (client, { swarm, ...values }) => client.listTasks({ swarmId: swarm, ...values }),
+  },
+  'task pull': { argument: true, run: (client, _, id) => client.getTask(id) },
+  'verifiers list': { run: client => client.listVerifiers() },
+  'verifier check': {
+    options: ['verifier', 'version', 'artifact'],
+    run: async (client, values) => {
+      if (!values.verifier || !values.version) throw new Error('Check requires --verifier <id> and --version <version>.');
+      return client.checkVerifier(values.verifier, values.version, await readObject(values.artifact, 'The artifact'));
+    },
+  },
+  'brief validate': {
+    options: ['file'],
+    run: async (client, values) => client.validateBrief(await readObject(values.file, 'The draft')),
+  },
+  claim: { options: ['task'], run: (client, values) => client.claim(values.task) },
+  submit: {
+    options: ['result', 'artifact', 'task'],
+    run: async (client, values) => {
+      if (!values.result) throw new Error('Submit requires --result <file>.');
+      return client.submit(await readResult(values.result, values.artifact), values.task);
+    },
+  },
+  status: { options: ['task'], run: (client, values) => client.status(values.task) },
+  release: {
+    options: ['task', 'reason'],
+    run: (client, values) => {
+      if (!values.reason?.trim()) throw new Error('Release requires --reason <text>.');
+      return client.release(values.reason, values.task);
+    },
+  },
+};
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       help: { type: 'boolean', short: 'h' },
-      origin: { type: 'string', default: defaultOrigin },
+      origin: { type: 'string' },
       result: { type: 'string' },
+      artifact: { type: 'string' },
+      task: { type: 'string' },
+      swarm: { type: 'string' },
+      status: { type: 'string' },
+      cursor: { type: 'string' },
+      limit: { type: 'string' },
+      file: { type: 'string' },
+      reason: { type: 'string' },
+      verifier: { type: 'string' },
+      version: { type: 'string' },
     },
   });
   if (values.help || process.argv.length === 2) {
     console.log(help);
     return;
   }
-  const [action] = positionals;
-  if (positionals.length !== 1 || !['claim', 'submit', 'status'].includes(action)) {
-    throw new Error('Choose claim, submit, or status. Run with --help for usage.');
+  const [group, command, id] = positionals;
+  const key = command ? `${group} ${command}` : group;
+  const action = Object.hasOwn(actions, key) ? actions[key] : null;
+  if (!action || (action.argument ? positionals.length !== 3 : Boolean(id))) {
+    throw new Error('Choose a valid command. Run with --help for usage.');
   }
-  if (action === 'submit' && !values.result) throw new Error('Submit requires --result <file>.');
-  if (action !== 'submit' && values.result !== undefined) throw new Error('--result is only used with submit.');
-
-  const origin = localOrigin(values.origin);
-  const token = process.env.RALLY_TASK_TOKEN;
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token ?? '')) {
-    throw new Error('Set RALLY_TASK_TOKEN to the token from your task handoff.');
-  }
-  const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
-  const body = action === 'submit' ? JSON.stringify(await readResult(values.result)) : undefined;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const request = {
-    method: action === 'status' ? 'GET' : 'POST',
-    headers,
-    body,
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000),
-  };
-  let response;
-  try {
-    response = await fetch(new URL(`/api/agent/${action}`, origin), request);
-  } catch {
-    throw new Error(`Could not complete ${action} at ${origin.origin}. Check the local server and retry with the same token.`);
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error || `Request failed (HTTP ${response.status}).`);
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error('The local server returned an invalid response.');
-  }
+  const unexpected = Object.keys(values).find(key => !common.has(key) && !action.options?.includes(key));
+  if (unexpected) throw new Error(`--${unexpected} is unavailable for ${key}.`);
+  const client = createRallyClient({ origin: values.origin, token: process.env.RALLY_TASK_TOKEN });
+  const data = await action.run(client, values, id);
   console.log(JSON.stringify(data, null, 2));
 }
 
