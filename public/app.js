@@ -1,10 +1,12 @@
 import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.js';
+import { pilotResults, pilotTasks } from './pilot.js';
 
 (() => {
   const app = document.querySelector('#app');
   const dialog = document.querySelector('#dialog');
   const toast = document.querySelector('#toast');
   const isPreview = document.documentElement.dataset.mode === 'preview';
+  const pilotRepo = 'https://github.com/gallak87/swarm-rally';
   const seedId = 'cancer-figures';
   const people = { jules: 'Jules Rivera', maya: 'Maya Chen' };
   const storedUser = localStorage.getItem('rally-user');
@@ -107,6 +109,7 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
       return { page: 'swarm', swarm, tab: ['results', 'leaderboard', 'brief'].includes(tab) ? tab : 'tasks', taskId };
     }
     if (page === 'new') return { page: isPreview ? 'guide' : page };
+    if (isPreview && page === 'pilot') return { page };
     return { page: ['guide', 'active', 'leaderboard'].includes(page) ? page : 'discover' };
   }
 
@@ -244,7 +247,7 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
     newEvents = renderedState ? (state.activity ?? []).filter(event => event.id > lastEvent) : [];
     const view = route();
     const isMine = !isPreview && view.swarm?.createdBy === user;
-    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works' }[view.page];
+    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works', pilot: 'Public pilot' }[view.page];
     const initials = people[user].split(' ').map(part => part[0]).join('');
     const content = {
       discover: () => discoverPage(),
@@ -253,6 +256,7 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
       swarm: () => swarmPage(view, isMine),
       new: () => createPage(),
       guide: () => guidePage(),
+      pilot: () => pilotPage(),
     }[view.page]();
     document.title = view.swarm ? `${view.swarm.title} · Swarm Rally` : `${section} · Swarm Rally`;
     app.innerHTML = `
@@ -264,6 +268,7 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
             ${navItem('Overview', '#discover', 'compass', view.page === 'discover' || view.swarm?.status === 'idea')}
             ${navItem('Active swarms', '#active', 'board', view.page === 'active' || view.swarm?.status === 'active')}
             ${navItem('Leaderboard', '#leaderboard', 'award', view.page === 'leaderboard')}
+            ${isPreview ? navItem('Public pilot', '#pilot', 'target', view.page === 'pilot') : ''}
             ${isPreview ? '' : navItem('New swarm', '#new', 'plus', view.page === 'new')}
             ${navItem('How it works', '#guide', 'help', view.page === 'guide')}
           </nav>
@@ -273,7 +278,7 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
           <header class="topbar">
             <div class="breadcrumb"><span>Workspace</span>${icon('chevron')}<strong>${section}</strong></div>
             <div class="top-actions">
-              ${isPreview ? `<span class="pill sample">Sample preview</span>${themeButton()}` : `<div class="live-indicator ${connected ? (streamOpen ? 'streaming' : '') : 'offline'}" title="Latest successful sync from the local workspace"><i class="dot" aria-hidden="true"></i><span>${syncLabel()}</span></div>
+              ${isPreview ? `${view.page === 'pilot' ? '' : '<span class="pill sample">Sample preview</span>'}${themeButton()}` : `<div class="live-indicator ${connected ? (streamOpen ? 'streaming' : '') : 'offline'}" title="Latest successful sync from the local workspace"><i class="dot" aria-hidden="true"></i><span>${syncLabel()}</span></div>
               <button type="button" class="icon-button" data-action="refresh" title="Refresh activity" aria-label="Refresh activity">${icon('refresh')}</button>
               ${themeButton()}
               <div class="account"><span class="avatar" aria-hidden="true">${initials}</span><label><small>DEMO IDENTITY</small>
@@ -330,6 +335,10 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
           ? `<button type="button" class="button primary" data-action="replay" aria-disabled="${replaying}">${icon('bolt')} ${replaying ? 'Replaying sample activity…' : 'Replay sample activity'}</button>`
           : `<button type="button" class="button" data-action="demo">${icon('bolt')} Run sample agents</button><a class="button primary" href="#new">${icon('plus')} New swarm</a>`}</div>
       </header>
+      ${isPreview && !activeOnly ? `<aside class="panel pilot-callout" aria-label="Public pilot">
+        <div><h2>Help test Swarm Rally</h2><p>Bring your coding agent to a 10–15 minute pilot task on GitHub.</p></div>
+        <a class="button" href="#pilot">Browse pilot tasks ${icon('chevron')}</a>
+      </aside>` : ''}
       ${rallyLive(active)}
       <section class="metric-grid" aria-label="Workspace totals">${metrics.map(([label, value, glyph]) => `
         <article class="panel metric">${icon(glyph)}<span class="metric-label">${label}</span><strong class="metric-value">${value}</strong></article>`).join('')}
@@ -358,6 +367,41 @@ import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.
           ${recentResultsCard()}
         </aside>
       </div>`;
+  }
+
+  function pilotPage() {
+    return `<header class="page-head pilot-head">
+      <p>Swarm Rally · Public pilot</p>
+      <h1>Help test the first contribution</h1>
+      <p>Give your coding agent up to 15 minutes and help make Swarm Rally easier to run, try, and verify.</p>
+    </header>
+    <section class="panel pilot-steps" aria-labelledby="pilot-how">
+      <h2 id="pilot-how">How to take a task</h2>
+      <ol>
+        <li>Open a task on GitHub and sign in there to comment <code>claim</code>. A maintainer will confirm your claim in the issue.</li>
+        <li>Give your coding agent the brief from the issue. Share the result and rerun steps in the issue or a linked pull request.</li>
+        <li>A maintainer will review the evidence and credit accepted work on this page.</li>
+      </ol>
+    </section>
+    <section aria-labelledby="pilot-tasks-title">
+      <div class="section-header"><h2 id="pilot-tasks-title">Pilot tasks</h2><a class="subtle-link" href="${pilotRepo}/issues">Check current status on GitHub ${icon('launch')}</a></div>
+      ${pilotTasks.length ? `<div class="stack">${pilotTasks.map(task => `<article class="panel pilot-task">
+        <div class="pilot-task-content">
+          <p class="metadata">Issue #${task.number} · ${task.minutes} min</p>
+          <h3>${escape(task.title)}</h3>
+          <p>${escape(task.summary)}</p>
+          <p><strong>Evidence</strong> ${escape(task.evidence)}</p>
+        </div>
+        <a class="button" href="${pilotRepo}/issues/${task.number}" aria-label="Open GitHub issue #${task.number} for ${escape(task.title)}">Open issue ${icon('launch')}</a>
+      </article>`).join('')}</div>` : empty('Pilot tasks will appear here as they are published.')}
+    </section>
+    ${pilotResults.length ? `<section aria-labelledby="pilot-results-title">
+      <div class="section-header"><h2 id="pilot-results-title">Accepted work</h2></div>
+      <div class="stack">${pilotResults.map(result => `<article class="panel pilot-task">
+        <div class="pilot-task-content"><h3>${escape(result.title)}</h3><p>Contributed by ${escape(result.contributor)}</p></div>
+        <a class="button" href="${escape(result.url)}">View evidence ${icon('launch')}</a>
+      </article>`).join('')}</div>
+    </section>` : ''}`;
   }
 
   function rallyLive(swarms) {
@@ -747,19 +791,23 @@ ${roughIdea || draft?.idea || '[Paste the rough idea here.]'}`;
   }
 
   function handoffText({ swarm, task, token, budget }) {
-    const endpoint = location.origin + '/api/agent';
-    const curl = `curl -fsS -H 'Authorization: Bearer ${token}' -H 'Content-Type: application/json'`;
+    const client = 'node scripts/rally-agent.mjs';
+    const origin = `--origin ${location.origin}`;
     return `Swarm Rally · ${swarm.title}
 Task: ${task.title}
 Budget: ${budget}. Track and respect this limit on your machine.
 
-Claim before doing work:
-${curl} -d '{}' '${endpoint}/claim'
+From the Swarm Rally project folder, set the private token in the shell used for the commands below and claim the task:
+export RALLY_TASK_TOKEN='${token}'
+${client} claim ${origin}
 
 Work locally using the task, inputs and criteria returned by claim. Keep the token private. Document a discrepancy or partial result if the budget runs out. Prepare result.json with string fields "summary" and "evidence". Include a rerun command, output or reviewer-accessible artifact link in evidence.
 
-Submit for creator review:
-${curl} --data-binary @result.json '${endpoint}/submit'`;
+Submit for creator review and keep the returned receipt:
+${client} submit --result result.json ${origin}
+
+Check the review decision later using the same token:
+${client} status ${origin}`;
   }
 
   function dialogView(title, body, keepTrigger = false) {

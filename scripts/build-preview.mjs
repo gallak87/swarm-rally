@@ -6,7 +6,7 @@ import { runDemoTask } from '../demo/reproduce.mjs';
 import { demoSwarm } from '../demo/seed.mjs';
 import { openStore, users } from '../lib/store.mjs';
 
-const publicFiles = ['app.js', 'timeline.js', 'styles.css', 'rally.svg'];
+const publicFiles = ['app.js', 'pilot.js', 'timeline.js', 'styles.css', 'rally.svg'];
 const demoFiles = [
   'DEMO.md', 'live-seeds.mjs', 'reproduce.mjs', 'synthetic-mortality.json',
   'sample-flow.svg', 'sample-sites.svg', 'sample-trends.svg',

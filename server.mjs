@@ -162,6 +162,7 @@ async function serveApi(request, response, { pathname, searchParams }) {
   if (request.method === 'GET') {
     if (pathname === '/api/health') return json(response, 200, { ok: true });
     if (pathname === '/api/state') return json(response, 200, store.state(userFor(request)));
+    if (pathname === '/api/agent/status') return json(response, 200, store.submissionStatus(tokenFor(request)));
     if (pathname === '/api/activity') return serveActivity(request, response, searchParams);
   }
 

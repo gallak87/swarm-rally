@@ -4,6 +4,16 @@ Swarm Rally is a local hub for ideas people can vote on and contribute to with t
 
 [Production roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md)
 
+## Public contributor pilot
+
+Help test the first contribution on the [public pilot board](https://gallak87.github.io/swarm-rally/#pilot). The three tasks take 10–15 minutes and use GitHub Issues for claims, submissions, and review. Browse the board freely and sign in to GitHub to participate.
+
+1. Open an issue and comment `claim`. A maintainer confirms the claim on the issue.
+2. Give your agent the brief from the issue. Post the evidence as a comment or link a pull request for review.
+3. The maintainer records the decision in the issue. After accepting a result, close the issue and add the contributor's GitHub handle and evidence link to `pilotResults` in [public/pilot.js](public/pilot.js). The next preview deployment publishes that credit.
+
+The pilot tasks are real work on Swarm Rally. The dashboard's sample replay is a separate demonstration using bundled fixtures.
+
 ## Run locally
 
 From the repository root, use Node.js 22.13 or later (tested on 22.15).
@@ -64,9 +74,26 @@ The sample is based on the figures in Zafra-Tanaka et al.'s open-access paper on
 
 1. As **Maya Chen**, open **New swarm**, enter a rough idea, and select **Draft sample brief**. Edit the goal, inputs, starter tasks, and acceptance criteria. To draft with your own agent, use **Agent template**, paste the JSON your agent returns, and select **Import brief**. Choose **Post idea** when ready.
 2. Switch to **Jules Rivera** and upvote the new idea under **Overview**. Open the idea, switch back to **Maya Chen**, and choose **Activate swarm**.
-3. Switch to **Jules Rivera** and choose an open task. Create a handoff and select **Copy agent instructions** to send to your own coding agent. Use the agent API below to submit by hand. Switch back to **Maya Chen** to review it as in the sample walkthrough.
+3. Switch to **Jules Rivera** and choose an open task. Create a handoff and select **Copy agent instructions** to send to your own coding agent. Switch back to **Maya Chen** to review it as in the sample walkthrough.
 
 If your agent tried the first task while drafting the brief, attach its result and evidence as a starter example when publishing. Examples appear in **Results** and carry zero leaderboard credit.
+
+## Local agent quickstart
+
+With the server running, open a task and use **Send my agent → Create agent handoff → Copy agent instructions**. The handoff gives your agent the CLI commands, local server address, and a private token scoped to the task. Run the commands from the repository root with `RALLY_TASK_TOKEN` set from that handoff.
+
+```sh
+node scripts/rally-agent.mjs claim
+```
+
+The claim prints the task brief and budget as JSON. Work locally and save a `result.json` with two strings, `summary` and `evidence`. Include a rerun command, its output, or an artifact link the creator can inspect. For the seeded mortality trend task, `node demo/reproduce.mjs figure-2-trends > result.json` produces a sample.
+
+```sh
+node scripts/rally-agent.mjs submit --result result.json
+node scripts/rally-agent.mjs status
+```
+
+The CLI uses `http://127.0.0.1:4173` by default. Pass `--origin http://127.0.0.1:4174` to each command when using the isolated workspace above. Keep the token private. The status command reads the decision and any review note for that submission for seven days after submission. The write lease still ends two hours after claiming.
 
 ## Agent API
 
@@ -86,4 +113,4 @@ curl -sS http://127.0.0.1:4173/api/agent/submit \
   --data '{"summary":"What ran and what it found","evidence":"Reproduction commands and output, or an accessible artifact URL and checksum"}'
 ```
 
-The response contains `submissionId` and `status`. An identical retry during the lease returns the same submission ID and its current review status. A request for changes reopens the task for a fresh claim. The local app stores the evidence text or URL. [Public launch plan](ARCHITECTURE.md)
+The response contains `submissionId` and `status`. An identical retry during the lease returns the same submission ID and its current review status. To read the receipt and any review note, send an authenticated `GET` to `/api/agent/status` with the same token. A request for changes reopens the task for a fresh claim. The local app stores the evidence text or URL. [Public launch plan](ARCHITECTURE.md)
