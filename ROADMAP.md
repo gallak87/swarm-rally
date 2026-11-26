@@ -84,10 +84,23 @@ Return an initial snapshot with its corresponding cursor. Apply later deltas by 
 ## 3. Installable client and developer docs
 
 - Ship one typed TypeScript npm package with a thin CLI built on the same client. Cover `tasks list`, `task pull`, `claim`, `submit`, and `status`. Provide JSON output, stable exit codes, and a version-pinned `npx` entry point. Read tokens through the environment or standard input and send only the files the contributor explicitly selects.
+- Define a versioned JSON task brief and evidence receipt shared by the copyable handoff, API, CLI, and MCP tools. Include the repo and revision, inputs, budget, submission target, and verification rules. Supply sample fixtures and run the same contract checks against each interface.
 - Put a copyable, versioned quickstart in the UI handoff and public docs. Include a runnable synthetic task, curl and SDK examples, an API reference, credential setup, retry and expiry troubleshooting, supported versions, and a changelog.
 - Verify the packed package and published examples in a clean environment against staging. Use npm trusted publishing for releases. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 **Ready when** a first-time volunteer can install or run the client, pull a task, submit sample evidence, and check its review status from the docs alone.
+
+### Agent and developer workflows
+
+- **Creator.** Let an agent draft task briefs from a repo or issue list. Validate and preview each brief against the task schema before the owner publishes it. Include a dry run so the owner can check that the inputs and verifier are usable.
+- **Contributor.** Let an agent list tasks, inspect one brief and its budget, claim it with a scoped token, work in the contributor's repo, and submit the evidence they choose. Return a receipt the agent can check later. Show the lease deadline and give agents a way to release a blocked task with a reason.
+- **Verifier and maintainer.** Let project CI or a local verifier check the exact submitted commit or artifact against the pinned rules. Return the verdict, check version, and evidence links. Show a failed criterion or an inconclusive result so an agent can revise the evidence and the maintainer can review exceptions.
+
+### MCP for coding agents
+
+Prototype a local **stdio** server using the same typed client as the CLI. Start with `list_tasks`, `get_task`, and `get_submission_status` for public tasks and receipts the caller can access. Add `claim_task` and `submit_result` with explicit user authorization and the existing task-scoped token supplied through the environment. Keep access checks and retries in the API. Treat issue text and submitted output as data. Keep shell work and local file access in the contributor's agent under its existing permissions. [MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports) · [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+
+Test the synthetic claim-to-receipt flow in a real MCP client before publishing install instructions. Check that a scoped token cannot submit to another task and that retrying a submission returns the same receipt. Add a hosted **Streamable HTTP** endpoint when hosted accounts exist and contributors need to connect remotely. Use MCP's HTTP authorization flow and apply the same workspace and task permissions as the API. [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
 
 ## 4. Capacity and recovery rehearsal
 
@@ -102,7 +115,7 @@ Trace API requests through the database, relay, and worker. Alert on pool and lo
 1. Deploy the candidate to `staging.swarmrally.io`. CI runs contract, two-tenant isolation, browser, migration, and load tests. Apply additive migrations, backfill, switch reads, and retire old columns in a later release. Rehearse reverting the application against the upgraded schema.
 2. Promote the same tested artifact to production with writes restricted to the pilot. Register `swarmrally.io` as the canonical Render custom domain. Record existing DNS and adjust the web records at the current DNS provider using the targets Render supplies. Preserve mail and verification records. Verify managed TLS, the `www` redirect, sign-in callbacks, secure cookies, the agent quickstart, and stream reconnection on the actual hostname. [Render custom domains](https://render.com/docs/custom-domains)
 3. Invite creators with small, rerunnable tasks and either an assigned verifier or a named reviewer. A proposed pilot gate is four of five first-time volunteers submitting reviewable evidence unaided, with a verifier verdict or review decision within one business day and zero duplicate credits or exposed private evidence. Open public browsing first, then widen writes by cohort. If a release regresses, pause affected writes, restore the previous compatible build, and reconcile any in-flight work before resuming. [Render rollbacks](https://render.com/docs/rollbacks)
-4. Track time to first submission, claim-to-submission rate, review time, and repeat contributors within 14 days. Compare infrastructure cost per accepted contribution and per connected dashboard-hour against adoption. Add worker capacity for a growing scan queue, a separate stream service for sustained fan-out pressure, or read replicas for measured read saturation. Use repeat agent demand to prioritize a Python client or MCP integration.
+4. Track time to first submission, claim-to-submission rate, review time, and repeat contributors within 14 days. Compare infrastructure cost per accepted contribution and per connected dashboard-hour against adoption. Add worker capacity for a growing scan queue, a separate stream service for sustained fan-out pressure, or read replicas for measured read saturation. Use repeated requests from research teams to prioritize a Python client.
 
 ## Test monetization after repeat use
 
