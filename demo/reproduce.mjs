@@ -86,6 +86,13 @@ ${dots.join('\n')}
       `Sample years ${years.join(', ')}. Share = cancer deaths ÷ all deaths in the same group and year × 100.`,
       ...values,
     ].join('\n'),
+    table: {
+      rows: series.flatMap(({ age, shares }) => shares.map((share, index) => ({
+        ageGroup: age,
+        year: years[index],
+        percent: Number(precise(share)),
+      }))),
+    },
     svg: svg('Sample cancer share of deaths by age', values.join(' '), [...grid, ...paths, ...ticks].join('\n  ')),
   };
 }
@@ -125,8 +132,17 @@ export function runDemoTask(taskId) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [taskId, option] = process.argv.slice(2);
-    process.stdout.write(option === '--svg' ? getRun(taskId).svg : JSON.stringify(runDemoTask(taskId), null, 2) + '\n');
+    const [taskId, option, ...extra] = process.argv.slice(2);
+    if (extra.length || (option !== undefined && option !== '--svg' && option !== '--table')) {
+      throw new Error('Usage: node demo/reproduce.mjs <task-id> [--svg|--table]');
+    }
+    if (option === '--table') {
+      const { table } = getRun(taskId);
+      if (!table) throw new Error('The table artifact is available for figure-2-trends.');
+      process.stdout.write(JSON.stringify(table, null, 2) + '\n');
+    } else {
+      process.stdout.write(option === '--svg' ? getRun(taskId).svg : JSON.stringify(runDemoTask(taskId), null, 2) + '\n');
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

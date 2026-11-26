@@ -18,3 +18,13 @@ node demo/reproduce.mjs figure-2-trends --svg > /tmp/sample-trends.svg
 | Figure 3C site shares | The 2016 sample slice uses 38 cancer deaths among women aged 50+ as the denominator. The largest named site has 10 of those deaths, or 26.3%. |
 
 The source counts are in `demo/synthetic-mortality.json`. `demo/reproduce.mjs` generates the matching SVGs and plain-text submission evidence with the same calculations.
+
+## Verify a submitted table
+
+The local verification swarm checks the 12 age-group and year pairs from Figure 2A against the bundled synthetic counts. Submit one numeric percentage per pair, rounded to one decimal place. Use the [versioned example artifact](figure-2-values.v1.json) or produce your own table.
+
+```sh
+node demo/reproduce.mjs figure-2-trends --table > /tmp/figure-values.json
+```
+
+The verifier independently recomputes each percentage from the pinned counts and reports its verdict for each row.

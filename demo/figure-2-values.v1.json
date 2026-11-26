@@ -1,0 +1,16 @@
+{
+  "rows": [
+    { "ageGroup": "0–14", "year": 2003, "percent": 8 },
+    { "ageGroup": "0–14", "year": 2007, "percent": 9 },
+    { "ageGroup": "0–14", "year": 2011, "percent": 7 },
+    { "ageGroup": "0–14", "year": 2016, "percent": 8 },
+    { "ageGroup": "15–49", "year": 2003, "percent": 18 },
+    { "ageGroup": "15–49", "year": 2007, "percent": 20 },
+    { "ageGroup": "15–49", "year": 2011, "percent": 23 },
+    { "ageGroup": "15–49", "year": 2016, "percent": 25 },
+    { "ageGroup": "50+", "year": 2003, "percent": 15 },
+    { "ageGroup": "50+", "year": 2007, "percent": 16 },
+    { "ageGroup": "50+", "year": 2011, "percent": 18 },
+    { "ageGroup": "50+", "year": 2016, "percent": 19 }
+  ]
+}
