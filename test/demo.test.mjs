@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { liveDemoSwarms, runLiveDemoTask } from '../demo/live-seeds.mjs';
+import { demoSwarm } from '../demo/seed.mjs';
+import { openStore, users } from '../lib/store.mjs';
 
 const execute = promisify(execFile);
 const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -26,9 +31,9 @@ test('every sample task generates stable evidence from a bundled fixture', () =>
   assert.throws(() => runLiveDemoTask('figure-2-trends'), /No sample check/);
 });
 
-async function startServer(t) {
+async function startServer(t, { db = ':memory:', demo = false } = {}) {
   const server = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:' },
+    env: { ...process.env, PORT: '0', RALLY_DB: db, RALLY_DEMO: demo ? '1' : '0' },
   });
   t.after(async () => {
     if (server.exitCode !== null || server.signalCode !== null) return;
@@ -50,7 +55,7 @@ async function startServer(t) {
 }
 
 test('the demo runner completes scoped work over HTTP and can rerun safely', { timeout: 10000 }, async t => {
-  const origin = await startServer(t);
+  const origin = await startServer(t, { demo: true });
   async function post(path, body, auth = {}) {
     const response = await fetch(origin + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify(body),
@@ -79,4 +84,66 @@ test('the demo runner completes scoped work over HTTP and can rerun safely', { t
   const accepted = samples.flatMap(swarm => swarm.tasks).filter(task => task.status === 'accepted');
   assert.equal(accepted.length, 8);
   assert.equal(activity.filter(item => item.kind === 'review').length, 8);
+});
+
+test('default startup hides saved fixture activity and preserves local work', { timeout: 10000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'swarm-rally-opt-in-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const db = join(directory, 'workspace.sqlite');
+  const fresh = await startServer(t);
+  const read = async (origin, path) => {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.deepEqual((await read(fresh, '/api/state')).swarms, []);
+
+  const store = openStore(db, demoSwarm);
+  let authoredId;
+  let fixtureToken;
+  try {
+    ({ id: authoredId } = store.create({
+      title: 'Author-backed swarm',
+      idea: 'Check a local result.',
+      goal: 'Save an independently checked change.',
+      inputs: 'Local source',
+      criteria: 'Include evidence',
+      status: 'idea',
+      tasks: [{ title: 'Check output', description: 'Reproduce output', criteria: 'Save the result' }],
+    }, users.maya));
+    store.activate(authoredId, users.maya);
+    store.vote(authoredId, users.jules, true);
+    const authored = store.state(users.jules).swarms.find(swarm => swarm.id === authoredId);
+    const invite = { agent: 'Agent', budget: '10 minutes' };
+    const result = { summary: 'Local change', evidence: 'Saved result' };
+    const accepted = { decision: 'accepted', note: '' };
+    for (const taskId of [authored.tasks[0].id, 'figure-2-trends']) {
+      const { token } = store.invite(taskId, users.jules, invite);
+      store.claim(token);
+      store.review(store.submit(token, result).submissionId, users.maya, accepted);
+      if (taskId === 'figure-2-trends') fixtureToken = token;
+    }
+  } finally {
+    store.close();
+  }
+
+  const local = await startServer(t, { db });
+  const state = await read(local, '/api/state');
+  assert.deepEqual(state.swarms.map(swarm => swarm.id), [authoredId]);
+  assert.equal(state.swarms[0].votes, 1);
+  assert.equal(state.swarms[0].tasks[0].status, 'accepted');
+  assert.equal(state.swarms[0].leaderboard[0].acceptedCount, 1);
+  assert.equal(state.activity.length, 3);
+  assert.ok(state.activity.every(event => event.swarmId === authoredId));
+  assert.deepEqual((await read(local, '/api/v1/swarms')).swarms.map(swarm => swarm.id), [authoredId]);
+  assert.deepEqual((await read(local, '/api/v1/tasks')).tasks.map(task => task.swarmId), [authoredId]);
+  assert.equal((await fetch(local + '/api/v1/tasks/figure-2-trends')).status, 404);
+  assert.equal((await fetch(local + '/api/agent/status', {
+    headers: { Authorization: `Bearer ${fixtureToken}` },
+  })).status, 401);
+
+  const demo = await startServer(t, { db, demo: true });
+  const original = (await read(demo, '/api/state')).swarms.find(swarm => swarm.id === demoSwarm.id);
+  assert.equal(original.isSample, true);
+  assert.equal(original.tasks.find(task => task.id === 'figure-2-trends').status, 'accepted');
 });

@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: read
       pages: read
     steps:
       - name: Check out source
@@ -40,7 +39,6 @@ jobs:
       - name: Build static preview
         env:
           RALLY_SYNC_GITHUB: '1'
-          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/build-preview.mjs
 
       - name: Configure GitHub Pages

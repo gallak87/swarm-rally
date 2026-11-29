@@ -25,7 +25,7 @@ const draft = {
 
 async function startServer(t) {
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:' },
+    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:', RALLY_DEMO: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(async () => {

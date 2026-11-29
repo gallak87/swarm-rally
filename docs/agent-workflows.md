@@ -4,7 +4,7 @@ Use Node.js 22.13 or later. The [local workspace](../README.md#run-locally) incl
 
 ## Discover and inspect
 
-Run these from the repository root while the local workspace is running.
+Run these from the repository root while the local workspace is running. Start it with `RALLY_DEMO=1 node server.mjs` to use the example task ID in this guide.
 
 ```sh
 node scripts/rally-agent.mjs swarms list

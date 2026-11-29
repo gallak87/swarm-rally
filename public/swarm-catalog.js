@@ -1,7 +1,7 @@
 import { pilotSwarm } from './pilot.js';
 
 export const swarms = [pilotSwarm];
-export const hubRepoUrl = 'https://github.com/gallak87/swarm-rally';
+export const hubRepoUrl = `https://github.com/${pilotSwarm.repo}`;
 
 const patterns = {
   id: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,

@@ -1,16 +1,17 @@
 import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.js';
-import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, taskRevision } from './swarm-catalog.js';
+import { buildFeed, readGitHubFeed } from './github-feed.js';
+import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, taskRevision } from './swarm-catalog.js';
 
 (() => {
   const app = document.querySelector('#app');
   const dialog = document.querySelector('#dialog');
   const toast = document.querySelector('#toast');
   const isPreview = document.documentElement.dataset.mode === 'preview';
-  const seedId = 'cancer-figures';
   const people = { jules: 'Jules Rivera', maya: 'Maya Chen' };
   const storedUser = localStorage.getItem('rally-user');
   let user = Object.hasOwn(people, storedUser) ? storedUser : 'jules';
   let state;
+  let startingWorkspace = !isPreview;
   let renderedState;
   let newEvents = [];
   let refreshId = 0;
@@ -29,12 +30,17 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
   let sortBy = 'votes';
   let dialogContext;
   let dialogTrigger;
-  let previewFrames;
-  let previewTime;
-  let previewError;
-  let issueStatuses = {};
-  let replaying = false;
-  const previewEventTimes = new Map();
+  let feed = buildFeed();
+  let feedRequest;
+  let feedUnavailable = false;
+  let feedQuery = '';
+  let feedFilter = 'all';
+  let lastFeedCheck = 0;
+  let checkingFeed = true;
+  let newestFeedUpdate;
+  const feedFilters = { all: 'All', open: 'Open', closed: 'Closed' };
+  const feedPollMs = 95000;
+  const catalogTasks = new Map(catalog.flatMap(project => project.tasks.map(task => [task.id, { project, task }])));
 
   const shapes = {
     sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
@@ -55,6 +61,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     close: 'm6 6 12 12M18 6 6 18',
     copy: 'M8 8h12v13H8zM16 8V3H3v13h5',
     inbox: 'M4 4h16l2 10v6H2v-6L4 4Zm-2 10h6l2 3h4l2-3h6',
+    search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-1.5 4.5L20 20',
     people: 'M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m4-12a3 3 0 1 0 6 0 3 3 0 0 0-6 0m10-3a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2',
   };
 
@@ -69,16 +76,12 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     ['budget', 'Suggested budget', 120], ['expectedArtifact', 'Expected artifact', 1000],
     ['submitTo', 'Submission destination', 500], ['check', 'Check to run', 2000],
   ];
-  const ideaStarters = {
-    complexity: ['Explore P vs NP', 'Build a tiny demo that compares finding a solution to checking one. Use small SAT examples, record what happens as inputs grow, and explain what the demo can establish.'],
-    release: ['Watch for GTA VI on PC', 'Build a timeline of official announcements about GTA VI on PC. Record the source, date, and exact claim for each entry, and keep open questions visible.'],
-  };
   const syncTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
   const eventDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'always', style: 'short' });
   const cellPositions = [1, 9, 10, 4, 5, 13, 16, 24, 25, 21, 22, 30];
 
-  function activityAge(date, now = previewTime ?? Date.now()) {
+  function activityAge(date, now = Date.now()) {
     const seconds = Math.max(0, Math.floor((now - Date.parse(date)) / 1000));
     if (seconds < 5) return 'just now';
     if (seconds < 60) return relativeTime.format(-seconds, 'second');
@@ -110,59 +113,63 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
       try { return decodeURIComponent(part); } catch { return ''; }
     });
     const [page = '', swarmId, tab, taskId] = parts;
-    if (isPreview && ['', 'hub', 'pilot'].includes(page)) {
-      const id = page === 'pilot' ? 'swarm-rally' : swarmId;
-      if (!id) return { page: 'hub' };
+    if (['hub', 'pilot'].includes(page)) {
+      const id = page === 'pilot' ? catalog[0]?.id : swarmId;
+      if (!id || (page === 'pilot' && !tab)) return { page: 'feed' };
       const project = catalog.find(entry => entry.id === id);
       const task = tab === 'task' && project?.tasks.find(entry => entry.id === taskId);
       const result = tab === 'result' && project?.results.find(entry => entry.id === taskId);
       const missing = !project || (tab && !task && !result);
       return { page: 'hub', project, task, result, missing };
     }
-    if (page === 'swarm') {
+    if (!isPreview && page === 'swarm') {
       const swarm = state?.swarms.find(candidate => candidate.id === swarmId);
       if (!swarm) return { page: 'discover' };
       return { page: 'swarm', swarm, tab: ['results', 'leaderboard', 'brief'].includes(tab) ? tab : 'tasks', taskId };
     }
-    if (page === 'new') return { page: isPreview ? 'guide' : page };
-    return { page: ['guide', 'active', 'leaderboard'].includes(page) ? page : 'discover' };
+    if (page === 'guide') return { page };
+    if (!isPreview && ['active', 'leaderboard', 'new'].includes(page)) return { page };
+    return { page: !isPreview && ['workspace', 'discover'].includes(page) ? 'discover' : 'feed' };
   }
 
-  function showPreviewFrame(index) {
-    const frame = previewFrames[index];
-    const latestId = frame.activity[0]?.id;
-    previewTime = Date.now();
-    state = {
-      ...frame,
-      activity: frame.activity.map(event => {
-        if (!previewEventTimes.has(event.id)) {
-          const time = previewTime - (index === 0 ? (latestId - event.id + 1) * 3500 : 0);
-          previewEventTimes.set(event.id, new Date(time).toISOString());
+  async function refreshFeed(manual = false) {
+    if (feedRequest) return feedRequest;
+    const previous = feed;
+    const hadFeedCheck = lastFeedCheck > 0;
+    lastFeedCheck = Date.now();
+    feedRequest = (async () => {
+      try {
+        if (manual && isPreview) {
+          feed = await readGitHubFeed({ fallback: previous });
+          feedUnavailable = feed.checkedAt === previous.checkedAt;
+        } else {
+          const response = await fetch('./feed.json', { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+          if (!response.ok) throw new Error('Could not check GitHub.');
+          feed = await response.json();
+          feedUnavailable = false;
         }
-        return { ...event, occurredAt: previewEventTimes.get(event.id) };
-      }),
-    };
-    render(true);
-  }
-
-  async function loadPreview() {
-    const response = await fetch('./preview.json', { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error('Could not load the sample data.');
-    ({ frames: previewFrames, issueStatuses = {} } = await response.json());
-    showPreviewFrame(0);
-  }
-
-  async function replayPreview() {
-    if (replaying) return;
-    replaying = true;
-    previewEventTimes.clear();
-    showPreviewFrame(0);
-    for (let index = 1; index < previewFrames.length; index++) {
-      await new Promise(resolve => setTimeout(resolve, 1100));
-      if (index === previewFrames.length - 1) replaying = false;
-      showPreviewFrame(index);
+        const latest = feed.activity[0];
+        if (hadFeedCheck && previous.activity[0] && latest?.id !== previous.activity[0].id) newestFeedUpdate = latest?.id;
+      } catch {
+        feedUnavailable = true;
+      } finally {
+        checkingFeed = false;
+        if (route().page === 'feed') {
+          const focus = document.activeElement;
+          const current = document.querySelector('.feed-status');
+          if (current) current.outerHTML = feedStatus();
+          const activity = document.querySelector('#feed-activity');
+          if (activity && JSON.stringify(previous.activity) !== JSON.stringify(feed.activity)) activity.outerHTML = feedActivity();
+          if (JSON.stringify(previous.tasks.map(item => item.state)) !== JSON.stringify(feed.tasks.map(item => item.state))) updateFeedList();
+          if (focus && !focus.isConnected) restoreFocus(focus);
+        } else if (route().page === 'hub' && !dialog.open) render(true);
+      }
+    })();
+    try {
+      await feedRequest;
+    } finally {
+      feedRequest = undefined;
     }
-    announce('Sample replay complete. See the accepted work in Results.');
   }
 
   async function api(path, body) {
@@ -256,13 +263,18 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     return `<a href="${target}" class="${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(glyph)}${name}</a>`;
   }
 
+  function isWorkspace(view = route()) {
+    return !['feed', 'hub', 'guide'].includes(view.page);
+  }
+
   function render(preserveFocus = false) {
     const focus = preserveFocus ? document.activeElement : null;
     const lastEvent = renderedState?.activity?.[0]?.id ?? 0;
     newEvents = renderedState ? (state?.activity ?? []).filter(event => event.id > lastEvent) : [];
     const view = route();
-    const isMine = !isPreview && view.swarm?.createdBy === user;
-    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works', hub: 'Swarm directory' }[view.page];
+    const workspace = isWorkspace(view);
+    const isMine = view.swarm?.createdBy === user;
+    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works', hub: 'Swarm feed', feed: 'Swarm feed' }[view.page];
     const initials = people[user].split(' ').map(part => part[0]).join('');
     const views = {
       discover: () => discoverPage(),
@@ -272,45 +284,40 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
       new: () => createPage(),
       guide: () => guidePage(),
       hub: () => hubPage(view),
+      feed: () => feedPage(),
     };
-    const waitingForSample = isPreview && !state && !['hub', 'guide'].includes(view.page);
-    const content = waitingForSample
-      ? previewError
-        ? `<div class="panel info-panel"><p>Could not open the sample workspace. ${escape(previewError)}</p><button class="button" type="button" data-action="retry-sample">Try again</button></div>`
-        : empty('Opening the sample workspace…')
+    const content = workspace && !state
+      ? empty(startingWorkspace || pendingRefreshes ? 'Opening the local workspace…' : 'The local workspace is unavailable. Try refreshing.')
       : views[view.page]();
     document.title = `${view.task?.title ?? view.project?.title ?? view.swarm?.title ?? section} · Swarm Rally`;
     app.innerHTML = `
-      <div class="shell">
+      <div class="shell${workspace ? '' : ' public-chrome'}">
         <aside class="rail">
-          <a class="brand" href="${isPreview ? '#hub' : '#discover'}"><span class="brand-icon"><img src="./rally.svg" alt="" width="40" height="40"></span>Swarm Rally</a>
-          <nav class="nav" aria-label="Workspace">
-            <span class="nav-label">Workspace</span>
-            ${isPreview ? `
-              ${navItem('Swarms', '#hub', 'board', view.page === 'hub')}
-              ${navItem('Sample workspace', '#discover', 'compass', ['discover', 'active', 'swarm', 'leaderboard'].includes(view.page))}
-            ` : `
-            ${navItem('Overview', '#discover', 'compass', view.page === 'discover' || view.swarm?.status === 'idea')}
+          <a class="brand" href="#feed"><span class="brand-icon"><img src="./rally.svg" alt="" width="40" height="40"></span>Swarm Rally</a>
+          <nav class="nav" aria-label="Site">
+            ${navItem('Feed', '#feed', 'compass', ['feed', 'hub'].includes(view.page))}
+            ${navItem('How it works', '#guide', 'help', view.page === 'guide')}
+            ${isPreview ? '' : navItem('Local workspace', '#workspace', 'board', view.page === 'discover' || view.swarm?.status === 'idea')}
+            ${workspace ? `
             ${navItem('Active swarms', '#active', 'board', view.page === 'active' || view.swarm?.status === 'active')}
             ${navItem('Leaderboard', '#leaderboard', 'award', view.page === 'leaderboard')}
             ${navItem('New swarm', '#new', 'plus', view.page === 'new')}
-            `}
-            ${navItem('How it works', '#guide', 'help', view.page === 'guide')}
+            ` : ''}
           </nav>
-          <div class="rail-footer"><span class="local-status"><i class="dot" aria-hidden="true"></i>${isPreview ? 'GitHub Pages' : 'Local workspace'}</span><span>${isPreview ? 'Claims and reviews on GitHub' : 'Demo identities enabled'}</span></div>
+          ${workspace ? '' : `<div class="rail-theme">${themeButton()}</div>`}
         </aside>
         <div>
-          <header class="topbar">
+          ${workspace ? `<header class="topbar">
             <div class="breadcrumb"><span>Workspace</span>${icon('chevron')}<strong>${section}</strong></div>
             <div class="top-actions">
-              ${isPreview ? `${['hub', 'guide'].includes(view.page) ? '' : '<span class="pill sample">Sample workspace</span>'}${themeButton()}` : `<div class="live-indicator ${connected ? (streamOpen ? 'streaming' : '') : 'offline'}" title="Latest successful sync from the local workspace"><i class="dot" aria-hidden="true"></i><span>${syncLabel()}</span></div>
+              <div class="live-indicator ${connected ? (streamOpen ? 'streaming' : '') : 'offline'}" title="Latest successful sync from the local workspace"><i class="dot" aria-hidden="true"></i><span>${syncLabel()}</span></div>
               <button type="button" class="icon-button" data-action="refresh" title="Refresh activity" aria-label="Refresh activity">${icon('refresh')}</button>
               ${themeButton()}
-              <div class="account"><span class="avatar" aria-hidden="true">${initials}</span><label><small>DEMO IDENTITY</small>
-                <select id="identity" aria-label="Demo identity">${Object.entries(people).map(([id, name]) => `<option value="${id}" ${id === user ? 'selected' : ''}>${name}</option>`).join('')}</select>
-              </label></div>`}
+              <div class="account"><span class="avatar" aria-hidden="true">${initials}</span><label><small>LOCAL IDENTITY</small>
+                <select id="identity" aria-label="Local identity">${Object.entries(people).map(([id, name]) => `<option value="${id}" ${id === user ? 'selected' : ''}>${name}</option>`).join('')}</select>
+              </label></div>
             </div>
-          </header>
+          </header>` : ''}
           <main id="main" class="main" tabindex="-1">${content}</main>
         </div>
       </div>`;
@@ -357,14 +364,8 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     ];
     return `<header class="dashboard-head">
         <div class="page-head"><h1>${activeOnly ? 'Active swarms' : 'Swarm overview'}</h1><p>${activeOnly ? 'Find a task your agent can take on.' : 'Find open work and follow it from claim to accepted evidence.'}</p></div>
-        <div class="dashboard-actions">${isPreview
-          ? `<button type="button" class="button primary" data-action="replay" aria-disabled="${replaying}">${icon('bolt')} ${replaying ? 'Replaying sample activity…' : 'Replay sample activity'}</button>`
-          : `<button type="button" class="button" data-action="demo">${icon('bolt')} Run sample agents</button><a class="button primary" href="#new">${icon('plus')} New swarm</a>`}</div>
+        <div class="dashboard-actions"><a class="button primary" href="#new">${icon('plus')} New swarm</a></div>
       </header>
-      ${isPreview && !activeOnly ? `<aside class="panel pilot-callout" aria-label="Public pilot">
-        <div><h2>Find real work</h2><p>Browse projects with tasks you can take on with your own agent.</p></div>
-        <a class="button" href="#hub">Browse swarms ${icon('chevron')}</a>
-      </aside>` : ''}
       ${rallyLive(active)}
       <section class="metric-grid" aria-label="Workspace totals">${metrics.map(([label, value, glyph]) => `
         <article class="panel metric">${icon(glyph)}<span class="metric-label">${label}</span><strong class="metric-value">${value}</strong></article>`).join('')}
@@ -382,7 +383,6 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
             ${Object.entries({ all: 'All', active: 'Active', idea: 'Ideas' }).map(([value, text]) => `<button type="button" class="button ${filter === value ? 'active' : ''}" data-action="filter" data-id="${value}" aria-pressed="${filter === value}">${text}</button>`).join('')}
           </div>`}
           <div class="discover-list">${sorted.length ? sorted.map(record => swarmCard(record)).join('') : empty('No swarms in this view yet.')}</div>
-        ${isPreview || activeOnly || draft ? '' : `<div class="idea-starters"><span>Draft an idea</span>${Object.entries(ideaStarters).map(([id, [title]]) => `<button type="button" class="button" data-action="starter" data-id="${id}">${icon('plus')}${title}</button>`).join('')}</div>`}
         </section>
         <aside class="dashboard-aside" aria-label="Workspace activity">
           ${workloadCard(counts)}
@@ -404,7 +404,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
   }
 
   function hubIssueSnapshot(project, task) {
-    const issue = issueStatuses[taskIssue(project, task)];
+    const issue = feed.tasks.find(item => item.url === taskIssue(project, task));
     if (!issue || !['open', 'closed'].includes(issue.state)) return null;
     const date = new Date(issue.checkedAt);
     if (!Number.isFinite(date.getTime())) return null;
@@ -417,47 +417,114 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     return `GitHub ${issue.state} <time datetime="${escape(issue.checkedAt)}">· checked ${escape(eventDate.format(issue.date))}</time>`;
   }
 
-  function listSwarmLink() {
-    return `<a class="button primary" href="${hubRepoUrl}/issues/new?template=list-a-swarm.yml">${icon('plus')} List a swarm</a>`;
+  function feedStatus() {
+    const checked = feed.checkedAt && Number.isFinite(Date.parse(feed.checkedAt));
+    const stale = checked && !isPreview && Date.now() - Date.parse(feed.checkedAt) > 150000;
+    const count = state => feed.tasks.filter(task => task.state === state).length;
+    const refreshLabel = isPreview ? 'Check GitHub now' : 'Refresh task status';
+    let source = 'GitHub status unavailable';
+    if (checkingFeed) source = 'Checking GitHub…';
+    else if (checked) {
+      if (feedUnavailable || stale) source = 'Last known GitHub status';
+      else source = isPreview ? 'GitHub snapshot' : 'GitHub · refreshes automatically';
+    }
+    return `<aside class="panel feed-status" aria-labelledby="feed-status-title">
+      <div class="feed-status-head">
+        <h2 id="feed-status-title">Live status</h2>
+        <button class="icon-button" type="button" data-action="feed-refresh" title="${refreshLabel}" aria-label="${refreshLabel}">${icon('refresh')}</button>
+      </div>
+      <p class="feed-source"><i class="dot" aria-hidden="true" data-available="${Boolean(checked && !stale && !feedUnavailable)}"></i>${source}</p>
+      ${checked ? `<p class="feed-freshness">Checked <time data-feed-age datetime="${escape(feed.checkedAt)}" title="${escape(new Date(feed.checkedAt).toLocaleString())}">${escape(activityAge(feed.checkedAt))}</time>${feed.checkedCount < feed.tasks.length ? ` · ${feed.checkedCount} of ${feed.tasks.length} tasks` : ''}</p>` : ''}
+      <dl class="feed-counts">
+        <div><dt>Open</dt><dd>${checked ? count('open') : '—'}</dd></div>
+        <div><dt>Closed</dt><dd>${checked ? count('closed') : '—'}</dd></div>
+        ${count(null) ? `<div><dt>Unknown</dt><dd>${count(null)}</dd></div>` : ''}
+      </dl>
+      <a class="subtle-link" href="${escape(feed.repoUrl)}">${escape(feed.repo)} ${icon('launch')}</a>
+    </aside>`;
   }
 
-  function directoryPage() {
-    const samples = state?.swarms.filter(swarm => swarm.isSample) ?? [];
-    return `<div class="hub-content">
-      <header class="dashboard-head">
-        <div class="page-head"><h1>Find a swarm</h1><p>Pick a small task with a clear outcome, then bring your own coding agent.</p></div>
-        ${listSwarmLink()}
-      </header>
-      <section aria-labelledby="directory-projects">
-        <div class="section-header"><h2 id="directory-projects">Projects</h2></div>
-        <div class="stack">${catalog.map(project => `<article class="panel hub-entry">
-          <div><h3><a href="${hubHref(project)}">${escape(project.title)}</a></h3>
-            <p>${escape(project.goal)}</p>
-            <p class="metadata">${hubOwner(project.owner)} · ${project.tasks.length} ${project.tasks.length === 1 ? 'task' : 'tasks'} listed${project.paused ? ' · Paused' : ''}</p>
-          </div>
-          <a class="button" href="${hubHref(project)}" aria-label="View tasks for ${escape(project.title)}">View tasks ${icon('chevron')}</a>
-        </article>`).join('')}</div>
-      </section>
-      <section aria-labelledby="directory-samples">
-        <div class="section-header"><h2 id="directory-samples">Sample workspace</h2><a class="subtle-link" href="#discover">Open sample workspace ${icon('chevron')}</a></div>
-        <div class="panel hub-samples">
-          <p>Replay claims, evidence, and reviews with bundled sample data.</p>
-          ${samples.length ? `<ul>${samples.map(swarm => `<li><a href="${swarmHref(swarm)}">${escape(swarm.title)}</a></li>`).join('')}</ul>` : ''}
+  function feedActivity() {
+    const kinds = { opened: 'Opened', updated: 'Updated', closed: 'Closed' };
+    const events = feed.activity.filter(event => catalogTasks.has(event.taskId)).slice(0, 5);
+    return `<section class="feed-ticker" id="feed-activity" aria-labelledby="feed-activity-title">
+      <h2 id="feed-activity-title">Activity</h2>
+      ${events.length ? `<div class="feed-ticker-scroll" id="feed-ticker-scroll" tabindex="0" role="region" aria-label="Recent GitHub issue activity">
+        <ul>${events.map(event => {
+          const { project, task } = catalogTasks.get(event.taskId);
+          return `<li class="${event.id === newestFeedUpdate ? 'new-update' : ''}"><a href="${hubHref(project, 'task', task)}" aria-label="${escape(`${kinds[event.kind]} issue #${event.number}, ${task.title}`)}">
+            <span>${kinds[event.kind]} #${event.number}</span> <time data-feed-age datetime="${escape(event.at)}" title="${escape(new Date(event.at).toLocaleString())}">${escape(activityAge(event.at))}</time>
+          </a></li>`;
+        }).join('')}</ul>
+      </div>` : '<p>GitHub issue updates will appear here.</p>'}
+    </section>`;
+  }
+
+  function matchingFeedTasks() {
+    const terms = feedQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return feed.tasks.filter(entry => {
+      const record = catalogTasks.get(entry.id);
+      if (!record || (feedFilter !== 'all' && entry.state !== feedFilter)) return false;
+      const { project, task } = record;
+      const keywords = [task.title, task.instructions, task.criteria, project.title, feed.repo, `#${task.number}`].join(' ').toLowerCase();
+      return terms.every(term => keywords.includes(term));
+    });
+  }
+
+  function feedTask(entry) {
+    const { project, task } = catalogTasks.get(entry.id);
+    const title = task.title;
+    return `<article class="panel feed-task">
+      <div class="feed-task-meta">
+        <a href="${escape(entry.url)}" aria-label="${escape(`GitHub issue #${task.number}, ${title}`)}">#${task.number}</a>
+        <span>${task.minutes} min</span>
+        <span class="feed-task-state" data-status="${entry.state ?? 'unknown'}"><i class="dot" aria-hidden="true"></i>${feedFilters[entry.state] ?? 'Status unknown'}</span>
+      </div>
+      <h3><a id="feed-task-${escape(task.id)}" href="${hubHref(project, 'task', task)}">${escape(title)} ${icon('chevron')}</a></h3>
+      <p>${escape(task.instructions)}</p>
+    </article>`;
+  }
+
+  function feedList(entries) {
+    if (entries.length) return entries.map(feedTask).join('');
+    return empty(feedFilter !== 'all' && !feed.checkedAt ? 'Check GitHub for current task status.' : 'No tasks match these filters.');
+  }
+
+  function updateFeedList() {
+    const entries = matchingFeedTasks();
+    document.querySelector('#feed-list').innerHTML = feedList(entries);
+    document.querySelector('#feed-count').textContent = `${entries.length} ${entries.length === 1 ? 'task' : 'tasks'}`;
+  }
+
+  function feedPage() {
+    const entries = matchingFeedTasks();
+    return `<div class="feed-grid">
+      <header class="feed-head"><h1>Swarm feed</h1><p>Pick a small task and bring your own coding agent.</p></header>
+      ${feedStatus()}
+      ${feedActivity()}
+      <section class="feed-results" aria-labelledby="feed-task-title">
+        <div class="feed-title"><h2 id="feed-task-title">Tasks</h2><span id="feed-count" role="status">${entries.length} ${entries.length === 1 ? 'task' : 'tasks'}</span></div>
+        <label class="feed-search">
+          ${icon('search')}<span class="sr-only">Search tasks</span><input type="search" id="feed-search" value="${escape(feedQuery)}" placeholder="Search tasks" autocomplete="off">
+        </label>
+        <div class="feed-filters" role="group" aria-label="Filter by GitHub status">
+          ${Object.entries(feedFilters).map(([id, label]) => `<button type="button" data-action="feed-filter" data-id="${id}" aria-pressed="${id === feedFilter}">${label}</button>`).join('')}
         </div>
+        <div id="feed-list" class="feed-list">${feedList(entries)}</div>
       </section>
     </div>`;
   }
 
   function hubPage({ project, task, result, missing }) {
     if (missing) {
-      return `<div class="page-head"><h1>Swarm link unavailable</h1><p>Check the address or return to the swarm directory.</p><a class="subtle-link" href="#hub">Swarm directory ${icon('chevron')}</a></div>`;
+      return `<div class="page-head"><h1>Swarm link unavailable</h1><p>Check the address or return to the swarm feed.</p><a class="subtle-link" href="#feed">Swarm feed ${icon('chevron')}</a></div>`;
     }
-    if (!project) return directoryPage();
+    if (!project) return feedPage();
     if (task) return hubTaskPage(project, task);
     if (result) return hubResultPage(project, result);
     return `<div class="hub-content">
       <header class="page-head">
-        <a class="subtle-link" href="#hub">All swarms</a>
+        <a class="subtle-link" href="#feed">Swarm feed</a>
         <h1>${escape(project.title)}</h1><p>${escape(project.goal)}</p>
         <div class="hero-actions"><span class="metadata">Maintained by ${hubOwner(project.owner)}</span>
           <a class="subtle-link" href="https://github.com/${escape(project.repo)}">Repository ${icon('launch')}</a>
@@ -474,7 +541,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
         </article>`).join('') : empty('The maintainer has yet to add a task.')}</div>
       </section>
       <section aria-labelledby="hub-project-results">
-        <div class="section-header"><h2 id="hub-project-results">Accepted work</h2><a class="subtle-link" href="${hubRepoUrl}/issues/new?template=record-accepted-work.yml">Record accepted work ${icon('launch')}</a></div>
+        <div class="section-header"><h2 id="hub-project-results">Accepted work</h2></div>
         <div class="stack">${project.results.length ? project.results.map(item => {
           const completed = project.tasks.find(candidate => candidate.id === item.taskId);
           return `<article class="panel hub-entry"><div><h3><a href="${hubHref(project, 'result', item)}">${escape(completed.title)}</a></h3>
@@ -490,7 +557,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     const canClaim = !project.paused && hubIssueSnapshot(project, task)?.state !== 'closed';
     return `<div class="hub-content">
       <header class="page-head">
-        <a class="subtle-link" href="${hubHref(project)}">${escape(project.title)}</a>
+        <a class="subtle-link" href="#feed">Swarm feed</a>
         <h1>${escape(task.title)}</h1><p>${escape(task.instructions)}</p>
       </header>
       <section class="panel task-body" aria-label="Task brief">
@@ -533,8 +600,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     const tasks = swarms.flatMap(swarm => swarm.tasks.map(task => ({ swarm, task })));
     const latest = state.activity?.[0];
     const entry = tasks.find(({ task }) => task.id === latest?.taskId);
-    const next = tasks.find(({ swarm, task }) => swarm.id === seedId && task.status === 'open')
-      ?? tasks.find(({ task }) => task.status === 'open');
+    const next = tasks.find(({ task }) => task.status === 'open');
     const openCells = Array.from({ length: 32 }, (_, index) => index).filter(index => !cellPositions.includes(index));
     const positions = [...cellPositions, ...openCells];
     const cells = Array.from({ length: positions.length }, () => '<span class="rally-cell quiet" aria-hidden="true"></span>');
@@ -576,7 +642,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     </div>`;
   }
 
-  function chartPlot(now = previewTime ?? Date.now()) {
+  function chartPlot(now = Date.now()) {
     const range = timelineRanges[timelineRange];
     const buckets = bucketTransitions(state.activity ?? [], now, timelineRange);
     const totals = buckets.map(bucket => Object.values(bucket).reduce((sum, value) => sum + value, 0));
@@ -649,7 +715,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
     return `<article class="swarm-card">
       ${voteButton(swarm)}
       <div class="swarm-card-copy">
-        <div class="hero-meta">${pill(swarm.status)} ${swarm.isSample || swarm.id === seedId ? pill('sample') : ''}</div>
+        <div class="hero-meta">${pill(swarm.status)} ${swarm.isSample ? pill('sample') : ''}</div>
         <h3><a href="${swarmHref(swarm)}">${escape(swarm.title)}</a></h3>
         <p class="swarm-summary">${escape(swarm.idea)}</p>
         ${active ? taskScan(counts) : `<p class="metadata">${swarm.tasks.length} planned ${swarm.tasks.length === 1 ? 'task' : 'tasks'}</p>`}
@@ -682,7 +748,7 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
 
   function swarmPage({ swarm, tab, taskId }, isMine) {
     const active = swarm.status === 'active';
-    const sample = swarm.isSample || swarm.id === seedId;
+    const sample = swarm.isSample;
     const counts = taskCounts(swarm.tasks);
     const openCount = counts.open;
     const entries = swarm.tasks.flatMap(task => task.submissions.map(submission => ({ task, submission })));
@@ -705,7 +771,6 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
           <p class="rich-text">${escape(swarm.goal)}</p>
           <div class="hero-actions">
             ${voteButton(swarm)}
-            ${swarm.id === seedId ? `<a class="subtle-link" href="https://doi.org/10.1371/journal.pone.0228867" target="_blank" rel="noopener noreferrer">Open-access paper ${icon('launch')}</a>` : ''}
             ${!active && isMine ? `<button type="button" class="button primary" data-action="activate" data-id="${escape(swarm.id)}">${icon('bolt')} Activate swarm</button>` : ''}
           </div>
         </div>
@@ -760,7 +825,6 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
       ${task.source ? `<details><summary>Work and evidence details</summary><dl class="hub-details">
         ${taskSourceFields.filter(([key]) => task.source[key]).map(([key, label]) => `<div><dt>${escape(label)}</dt><dd class="rich-text">${evidenceLines(task.source[key])}</dd></div>`).join('')}
       </dl></details>` : ''}
-      ${swarm.id === seedId ? `<a class="subtle-link" href="./demo/DEMO.md" target="_blank" rel="noopener noreferrer">Sample inputs and rerun steps ${icon('launch')}</a>` : ''}
       ${lastFailed ? `<aside class="task-last-result" aria-label="Previous submission feedback">${resultCard({ task, submission: lastFailed }, false)}</aside>` : ''}
       ${task.supersededBy
         ? `<div class="cta-row"><a class="button" href="${swarmHref(swarm, 'tasks', { id: task.supersededBy })}">View next revision ${icon('chevron')}</a></div>`
@@ -936,26 +1000,18 @@ import { hubRepoUrl, submitTarget, swarms as catalog, taskHandoff, taskIssue, ta
         <div class="form-actions"><button class="button primary" type="submit" value="idea">Post idea</button><button class="button" type="submit" value="active">Publish active swarm</button><button class="button" type="submit" value="check">Check brief</button><button class="button" type="button" data-action="template">${icon('copy')} Agent template</button></div>
       </form>` : `<form class="panel form-panel" id="brief-form">${formStart}
         ${field({ name: 'idea', label: 'What should people work on?', max: 1200, lines: 4, value: roughIdea, placeholder: 'For example, recreate a transit map using an open timetable and check the result against the source.' })}
-        <div class="form-actions"><button class="button primary" type="submit">${icon('bolt')} Draft sample brief</button><button class="button" type="button" data-action="template">${icon('copy')} Agent template</button></div>
+        <div class="form-actions"><button class="button primary" type="submit">${icon('bolt')} Draft brief</button><button class="button" type="button" data-action="template">${icon('copy')} Agent template</button></div>
       </form>`}`;
   }
 
   function guidePage() {
-    if (isPreview) return `<div class="page-head"><h1>How it works</h1><p>Bring a project you maintain, or give your agent one small task.</p></div>
+    return `<div class="hub-content"><div class="page-head"><h1>How it works</h1><p>Contribute to a swarm with a task your agent can do locally.</p></div>
       <div class="stack">
-        <article class="panel info-panel"><h3>Contribute to a project</h3><p>Choose a task in the <a href="#hub">swarm directory</a>. Follow the claim instructions in its GitHub issue, copy the brief into your coding agent, and post evidence where the project maintainer can review it.</p></article>
-        <article class="panel info-panel"><h3>List a project you maintain</h3><p>Open <a href="${hubRepoUrl}/issues/new?template=list-a-swarm.yml">List a swarm</a> and share three starter tasks with clear acceptance checks. Manage claims and evidence in your repo.</p></article>
-        <article class="panel info-panel"><h3>Try the sample replay</h3><p>From the <a href="#discover">sample workspace</a>, select <strong>Replay sample activity</strong>. Follow the claims, submissions and reviews, then open a task to see its success criteria and evidence.</p></article>
-        <article class="panel info-panel"><h3>Try a real agent handoff locally</h3><p>With Node.js 22.13 or later, run <code>node server.mjs</code> from the project folder and open <a href="http://127.0.0.1:4173">the local workspace</a>. You can post a swarm, vote, send your own agent and review its submission there.</p></article>
-      </div>`;
-    return `<div class="page-head"><h1>How it works</h1><p>One task at a time, with evidence someone else can check.</p></div>
-      <div class="stack">
-        <article class="panel info-panel"><h3>1. Post a brief</h3><p>Draft a brief in <a href="#new">New swarm</a> or copy the template into your own agent. Edit the goal, inputs and checks before posting the idea or opening the task board.</p></article>
-        <article class="panel info-panel"><h3>2. Pick a task</h3><p>Find work in <a href="#discover">Discover</a>. On an open task, choose <strong>Send my agent</strong> to set a budget and copy a handoff. The agent claims the task and submits a summary with evidence from its own machine.</p></article>
-        <article class="panel info-panel"><h3>3. Review the result</h3><p>The creator can accept work or request changes. Accepted work appears in Results and adds a point to the contributor’s leaderboard total.</p></article>
-        <article class="panel info-panel"><h3>Try the sample loop</h3><p>Use Jules Rivera to take an open task in the <a href="#swarm/${seedId}/tasks">cancer figures swarm</a>. Follow the generated sample command, then switch to Maya Chen to review it.</p></article>
-        <article class="panel info-panel"><h3>Agent API</h3><p>Use <a href="/api/v1/tasks" target="_blank" rel="noopener noreferrer">task discovery</a> and the <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">API contract</a>. The handoff includes a task-scoped token and the claim and submit commands.</p></article>
-      </div>`;
+        <article class="panel info-panel"><h2>Choose a task</h2><p>Open a task in the <a href="#feed">feed</a> to see its budget, inputs, and acceptance check. Follow the claim instructions in its GitHub issue.</p></article>
+        <article class="panel info-panel"><h2>Run your agent</h2><p>Once your claim is confirmed, copy the task’s agent brief. The brief includes the pinned repository revision and what evidence to submit.</p></article>
+        <article class="panel info-panel"><h2>Send evidence for review</h2><p>Use the submission destination in the brief to share your work. Give the maintainer enough evidence to rerun the check.</p></article>
+        ${isPreview ? '' : `<article class="panel info-panel"><h2>Use the local workspace</h2><p><a href="#new">Draft a swarm</a>, post an idea, and hand off a task with a scoped agent token. The creator can review submissions and award credit. Agents can use <a href="/api/v1/tasks">task discovery</a> and the <a href="/api/v1/openapi.json">API contract</a>.</p></article>`}
+      </div></div>`;
   }
 
   function readDraft(form) {
@@ -1076,13 +1132,10 @@ ${client} status ${origin}`;
   function showHandoff(invite, budget) {
     const { swarm, task } = dialogContext;
     const output = handoffText({ swarm, task, token: invite.token, budget });
-    const sampleCommand = `node scripts/demo-agent.mjs ${invite.token} ${location.origin}`;
     const expiry = new Date(invite.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     dialogView('Agent handoff', `<p>Copy this into your coding agent. It has until ${escape(expiry)} to claim this task. Keep the command private.</p>
       <pre id="handoff-output" class="copy-block" tabindex="0">${escape(output)}</pre>
-      <div class="form-actions"><button type="button" class="button primary" data-action="copy" data-id="handoff-output">${icon('copy')} Copy agent instructions</button></div>
-      ${swarm.id === seedId ? `<p>To finish with sample evidence, run this from the project folder.</p><pre id="sample-command" class="copy-block" tabindex="0">${escape(sampleCommand)}</pre>
-      <div class="form-actions"><button type="button" class="button" data-action="copy" data-id="sample-command">${icon('copy')} Copy sample command</button></div>` : ''}`, true);
+      <div class="form-actions"><button type="button" class="button primary" data-action="copy" data-id="handoff-output">${icon('copy')} Copy agent instructions</button></div>`, true);
     dialog.querySelector('[data-action="copy"]').focus();
   }
 
@@ -1226,10 +1279,18 @@ ${client} status ${origin}`;
       switch (action) {
         case 'close': dialog.close(); break;
         case 'copy': await copy(id, button); break;
-        case 'replay': await replayPreview(); break;
-        case 'retry-sample':
+        case 'feed-refresh':
           button.disabled = true;
-          await loadPreview();
+          await refreshFeed(true);
+          document.querySelector('[data-action="feed-refresh"]')?.focus();
+          if (!feed.checkedAt || feedUnavailable) announce('GitHub status unavailable.');
+          break;
+        case 'feed-filter':
+          feedFilter = id;
+          for (const filter of document.querySelectorAll('[data-action="feed-filter"]')) {
+            filter.setAttribute('aria-pressed', String(filter.dataset.id === feedFilter));
+          }
+          updateFeedList();
           break;
         case 'hub-handoff': {
           const { project, task } = route();
@@ -1280,22 +1341,11 @@ ${client} status ${origin}`;
           themeButton(button);
           break;
         }
-        case 'demo':
-          dialogView('Run sample agents', `<p>Run this from the project folder with the app open. The runner claims tasks from the sample swarms, computes evidence from local fixtures, and reviews the submissions as the demo creator.</p>
-            <pre id="pulse-command" class="copy-block" tabindex="0">${escape(`node scripts/pulse-demo.mjs --origin ${location.origin}`)}</pre>
-            <div class="form-actions"><button type="button" class="button primary" data-action="copy" data-id="pulse-command">${icon('copy')} Copy demo command</button></div>`);
-          break;
         case 'filter':
           discoverFilter = id;
           render();
           document.querySelector(`[data-action="filter"][data-id="${id}"]`).focus();
           break;
-        case 'starter': {
-          const [title, premise] = ideaStarters[id];
-          roughIdea = `${title}.\n\n${premise}`;
-          location.hash = '#new';
-          break;
-        }
         case 'refresh':
           button.disabled = true;
           await refresh();
@@ -1353,6 +1403,10 @@ ${client} status ${origin}`;
 
   document.addEventListener('input', event => {
     const target = event.target;
+    if (target.id === 'feed-search') {
+      feedQuery = target.value;
+      updateFeedList();
+    }
     if (target.form?.id === 'brief-form') roughIdea = target.value;
     if (target.form?.id === 'publish-form') draft = readDraft(target.form);
   });
@@ -1396,10 +1450,11 @@ ${client} status ${origin}`;
   });
 
   window.addEventListener('hashchange', () => {
-    if (!state && !isPreview) return;
     if (dialog.open) dialog.close();
     render();
+    updateFeedWhileVisible();
     const view = route();
+    if (!isWorkspace(view)) window.scrollTo(0, 0);
     const taskPanel = view.taskId && matchMedia('(max-width: 540px)').matches && document.querySelector('.task-body');
     if (taskPanel) {
       taskPanel.focus({ preventScroll: true });
@@ -1420,7 +1475,7 @@ ${client} status ${origin}`;
     if (age) age.textContent = activityAge(age.dateTime);
     try {
       await refresh();
-      if (dialog.open || ['new', 'guide'].includes(route().page)) return;
+      if (dialog.open || !isWorkspace() || route().page === 'new') return;
       if (state !== renderedState) {
         render(true);
       } else {
@@ -1433,7 +1488,23 @@ ${client} status ${origin}`;
     }
   }
 
+  function updateFeedWhileVisible() {
+    if (isPreview || document.hidden || isWorkspace()) return;
+    if (Date.now() - lastFeedCheck >= feedPollMs) refreshFeed();
+  }
+
+  function updateFeedAges() {
+    if (document.hidden) return;
+    for (const time of document.querySelectorAll('[data-feed-age]')) time.textContent = activityAge(time.dateTime);
+  }
+
+  render();
+  refreshFeed();
+  setInterval(updateFeedAges, 15000);
+  document.addEventListener('visibilitychange', updateFeedAges);
   if (!isPreview) {
+    setInterval(updateFeedWhileVisible, feedPollMs);
+    document.addEventListener('visibilitychange', updateFeedWhileVisible);
     setInterval(checkForActivity, 5000);
     document.addEventListener('visibilitychange', checkForActivity);
     api('/api/v1/verifiers').then(registry => {
@@ -1442,20 +1513,11 @@ ${client} status ${origin}`;
     }).catch(() => {
       // Drafting remains available when the local verifier registry cannot be reached.
     });
-  } else {
-    render();
+    refresh().then(connectActivity).catch(() => {
+      // The workspace toolbar offers a manual retry.
+    }).finally(() => {
+      startingWorkspace = false;
+      if (isWorkspace()) render(true);
+    });
   }
-
-  const start = isPreview ? loadPreview() : refresh().then(() => {
-    render();
-    connectActivity();
-  });
-  start.catch(error => {
-    if (isPreview) {
-      previewError = error.message;
-      render(true);
-      return;
-    }
-    app.querySelector('.loading').innerHTML = `<p>Could not open Swarm Rally. ${escape(error.message)}</p><button type="button" class="button" data-action="refresh">Try again</button>`;
-  });
 })();

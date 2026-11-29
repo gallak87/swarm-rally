@@ -5,10 +5,11 @@ Swarm Rally helps project owners get reviewable work from volunteers and their a
 ## Shipped
 
 - [x] Built the SQLite prototype for posting, voting, claiming, submitting evidence, creator review, and leaderboard credit. [Local quickstart](README.md)
-- [x] Shipped Mission Control with a live local activity feed and a labeled sample replay on GitHub Pages. [Sample workspace](https://gallak87.github.io/swarm-rally/#discover)
+- [x] Shipped live local workspace activity and a reusable fixture rehearsal. [Local rehearsal](README.md#run-the-optional-local-fixture-rehearsal)
 - [x] Deployed the public directory, GitHub listing intake, and one issue-backed pilot swarm through GitHub Actions. [Public hub](https://gallak87.github.io/swarm-rally/#hub)
 - [x] Added shareable swarm, task, and result pages, cross-repo handoffs pinned to a commit, and intake for accepted evidence and attribution. [Hub operator guide](docs/hub-operator.md)
 - [x] Added dated, read-only public GitHub issue snapshots to the Pages build. [Snapshot setup](docs/hub-operator.md)
+- [x] Built a task-first feed and moved the three pilot issues to a dedicated public repository. [Demo issues](https://github.com/gallak87/swarm-rally-demo/issues)
 - [x] Shipped the loopback v1 OpenAPI with versioned task briefs, discovery, scoped claim and release, safe retries, and submission receipts. [API and CLI guide](docs/agent-workflows.md)
 - [x] Added local draft validation, pinned task revisions, and a versioned synthetic figure verifier with per-row receipts and opt-in, exactly-once credit. [Verifier walkthrough](docs/agent-workflows.md#draft-and-validate)
 - [x] Built and tested installation of the typed SDK and JSON CLI from a local package. [Client installation](docs/agent-workflows.md#install-or-embed-the-client)

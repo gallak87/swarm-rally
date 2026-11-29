@@ -14,7 +14,7 @@ const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
 
 async function withServer(dbPath, operation) {
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: '0', RALLY_DB: dbPath },
+    env: { ...process.env, PORT: '0', RALLY_DB: dbPath, RALLY_DEMO: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   try {

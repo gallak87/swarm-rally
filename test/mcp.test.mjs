@@ -12,7 +12,7 @@ const mcpPath = fileURLToPath(new URL('../scripts/rally-mcp.mjs', import.meta.ur
 
 async function start(t) {
   const server = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:' },
+    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:', RALLY_DEMO: '1' },
   });
   t.after(async () => {
     if (server.exitCode !== null || server.signalCode !== null) return;

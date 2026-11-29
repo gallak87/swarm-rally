@@ -75,7 +75,7 @@ test('store records committed activity once across competing claims, retries, an
 async function startServer(t) {
   const serverPath = fileURLToPath(new URL('../server.mjs', import.meta.url));
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:' },
+    env: { ...process.env, PORT: '0', RALLY_DB: ':memory:', RALLY_DEMO: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(async () => {

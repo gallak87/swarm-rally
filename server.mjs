@@ -10,9 +10,14 @@ import { openapi } from './lib/openapi.mjs';
 import { openStore, RequestError, users } from './lib/store.mjs';
 import { verificationSwarm } from './lib/verification-seed.mjs';
 import { getVerifier, verifierRegistry, verifyEvidence } from './lib/verifiers.mjs';
+import { buildFeed, readGitHubFeed } from './public/github-feed.js';
 
 const dbPath = process.env.RALLY_DB || fileURLToPath(new URL('./data/swarm-rally.sqlite', import.meta.url));
-const store = openStore(dbPath, [demoSwarm, ...liveDemoSwarms, verificationSwarm]);
+const demoEnabled = process.env.RALLY_DEMO === '1';
+const fixtures = [demoSwarm, ...liveDemoSwarms, verificationSwarm];
+const store = openStore(dbPath, demoEnabled ? fixtures : [], {
+  hiddenSwarmIds: demoEnabled ? [] : fixtures.map(swarm => swarm.id),
+});
 const port = Number(process.env.PORT ?? 4173);
 const publicTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -41,7 +46,7 @@ function reject(status, message, code) {
 
 function userFor(request) {
   const id = request.headers['x-rally-user'] ?? 'jules';
-  if (!Object.hasOwn(users, id)) reject(401, 'Choose a valid demo account.');
+  if (!Object.hasOwn(users, id)) reject(401, 'Choose a valid local account.');
   return users[id];
 }
 
@@ -82,6 +87,35 @@ async function readJson(request) {
 function json(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(data));
+}
+
+const feedRefreshMs = 90_000;
+let feed = buildFeed();
+let feedRefreshTime = 0;
+let feedRefresh;
+
+async function serveFeed(request, response) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') reject(404, 'Page not found.');
+  if (request.method === 'HEAD') {
+    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return response.end();
+  }
+  if (!feedRefresh && Date.now() >= feedRefreshTime) {
+    const signal = AbortSignal.timeout(1800);
+    feedRefresh = Promise.resolve()
+      .then(() => readGitHubFeed({
+        fallback: feed,
+        fetchIssue: (resource, options) => fetch(resource, { ...options, signal }),
+      }))
+      .then(snapshot => { feed = snapshot; })
+      .catch(() => { /* Keep the last checked snapshot or unchecked catalog when GitHub is unavailable. */ })
+      .finally(() => {
+        feedRefreshTime = Date.now() + feedRefreshMs;
+        feedRefresh = null;
+      });
+  }
+  await feedRefresh;
+  return json(response, 200, feed);
 }
 
 function serveActivity(request, response, searchParams) {
@@ -267,7 +301,8 @@ const server = createServer(async (request, response) => {
         request.headers.origin && request.headers.origin !== `http://${host}`) {
       reject(403, 'Send requests from the local app.');
     }
-    if (target.pathname.startsWith('/api/')) await serveApi(request, response, target);
+    if (target.pathname === '/feed.json') await serveFeed(request, response);
+    else if (target.pathname.startsWith('/api/')) await serveApi(request, response, target);
     else await serveFile(request, response, target.pathname);
   } catch (error) {
     const versioned = pathname?.startsWith('/api/v1/');
