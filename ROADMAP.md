@@ -39,10 +39,12 @@ Have counsel review the terms and acceptable-use policy, including authorization
 
 ## Validate the contribution loop
 
+The public pilot pairs seekers and solvers on GitHub-backed tasks. Test the profiles and leaderboards with the single demo repository first. Observe whether volunteers choose tasks with a clear check and whether seekers return after acting on a result.
+
 Invite two or three outside creators with existing projects and five volunteers who already use coding agents. Ask each creator for three tasks that take about 15 minutes each. The hub operator approves listings and handles escalations. Each swarm owner handles claims, reviews, and follow-up work in their own repo. Pause listings that lose an active owner.
 
 1. Give volunteers the hub URL and see which projects they find on their own. Ask them to pick a task and explain its success criteria within a minute. [Static preview](https://gallak87.github.io/swarm-rally/)
-2. Rehearse the handoff together in the local app using the synthetic sample. Then watch volunteers use their own agent to claim a real task and submit evidence. Record where they need help, the time to submission, and why a task gets handed back. [Local contribution walkthrough](README.md#post-an-idea-and-get-help)
+2. Rehearse the handoff together in the local app using the synthetic sample. Then watch volunteers use their own agent to claim a real task and submit evidence. Record where they need help, the time to submission, and why a task gets handed back. [Local contribution walkthrough](docs/agent-workflows.md#rehearse-manual-review)
 3. Have the actual project owner review the evidence. Record whether they use the result, how long review takes, and what they had to ask the contributor to explain.
 
 **Proposed early bar** is three of five first-time volunteers submitting unaided, two results a creator would keep, and at least one volunteer choosing a second task. Give the first cohort a week to work independently. Look for a volunteer who discovered a project through the hub, a creator who used the result, and a creator who posted another task on their own. Track the hub operator's time per active swarm to see whether one person can support the next cohort.

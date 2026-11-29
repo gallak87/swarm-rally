@@ -68,8 +68,8 @@ test('issue snapshot dates a verified state, omits unavailable issues, and scope
   });
   assert.deepEqual(snapshot, { [taskIssue(swarm, swarm.tasks[0])]: { state: 'closed', checkedAt } });
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].headers.Authorization, undefined);
-  assert.equal(calls[1].headers.Authorization, 'Bearer sample-build-token');
+  assert.equal(calls.find(call => call.url.includes('/contributor/catalog-fixture/')).headers.Authorization, undefined);
+  assert.equal(calls.find(call => call.url.includes(`/${swarm.repo}/`)).headers.Authorization, 'Bearer sample-build-token');
   assert.ok(calls.every(call => call.url.startsWith('https://api.github.com/repos/') && call.redirect === 'error'));
   assert.ok(!JSON.stringify(snapshot).includes('sample-build-token'));
 });

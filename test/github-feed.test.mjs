@@ -64,12 +64,13 @@ test('refresh updates valid reads and preserves their previous state and dates o
     checkedAt: secondCheck,
     fetchIssue: async url => {
       requests.push(url);
-      if (url.includes('?')) return {
+      if (url.endsWith('per_page=100')) return {
         ok: true, headers: new Headers({ Link: '<https://api.github.com/?page=2>; rel="next"' }), json: async () => [{
           number: first.number, state: 'closed', html_url: firstUrl,
           created_at: originalDate, updated_at: secondCheck, closed_at: secondCheck,
         }],
       };
+      if (url.includes('&page=2')) return { ok: false };
       const number = Number(url.split('/').at(-1));
       if (number === second.number) throw new Error('request timed out');
       if (number === third.number) return { ok: false };
@@ -86,7 +87,127 @@ test('refresh updates valid reads and preserves their previous state and dates o
   assert.equal(feed.activity.filter(event => event.taskId === third.id).length, 0);
   assert.deepEqual(requests, [
     `https://api.github.com/repos/${pilotSwarm.repo}/issues?state=all&per_page=100`,
+    `https://api.github.com/repos/${pilotSwarm.repo}/issues?state=all&per_page=100&page=2`,
     `https://api.github.com/repos/${pilotSwarm.repo}/issues/${second.number}`,
     `https://api.github.com/repos/${pilotSwarm.repo}/issues/${third.number}`,
   ]);
+});
+
+const repoUrl = `https://github.com/${pilotSwarm.repo}`;
+const issueUrl = number => `${repoUrl}/issues/${number}`;
+const commentUrl = (number, id) => `${issueUrl(number)}#issuecomment-${id}`;
+const maintainer = { type: 'User', login: pilotSwarm.owner, avatar_url: 'https://avatars.githubusercontent.com/u/7332016?v=4' };
+const solver = { type: 'User', login: 'safe-solver', avatar_url: 'https://example.org/untrusted-avatar' };
+const postTime = '2026-11-25T08:00:00Z';
+const evidenceTime = '2026-11-25T09:00:00Z';
+const decisionTime = '2026-11-25T10:00:00Z';
+
+function issue(number, fields = {}) {
+  return {
+    number, html_url: issueUrl(number), state: 'open', title: `Live issue number ${number}`,
+    created_at: postTime, updated_at: postTime, user: maintainer, ...fields,
+  };
+}
+
+function comment(number, id, user, body, createdAt, fields = {}) {
+  return {
+    id, user, body, created_at: createdAt, updated_at: createdAt, html_url: commentUrl(number, id), ...fields,
+  };
+}
+
+test('discovers eligible demo issues and keeps uncatalogued links on transient read failure', async () => {
+  const feed = await readGitHubFeed({
+    checkedAt: initialCheck,
+    fetchIssue: async () => new Response(JSON.stringify([
+      issue(1, { assignees: [solver, { type: 'Bot', login: 'dependabot' }] }),
+      issue(2, { labels: [{ name: 'rally:in-review' }], assignees: [solver] }),
+      issue(3, { state: 'closed', comments: 0 }),
+      issue(4, { body: 'PRIVATE-NOT-EXPORTED' }),
+      issue(5, { user: solver, labels: [{ name: 'rally:ready' }] }),
+      issue(6, { user: solver }),
+      issue(7, { pull_request: {} }),
+      issue(8, { html_url: 'https://github.com/wrong/public/issues/8' }),
+    ])),
+  });
+  assert.deepEqual(feed.tasks.map(task => [task.id, task.stage]), [
+    [pilotSwarm.tasks[0].id, 'claimed'], [pilotSwarm.tasks[1].id, 'in_review'],
+    [pilotSwarm.tasks[2].id, 'closed'], ['issue-4', 'open'], ['issue-5', 'open'],
+  ]);
+  assert.equal(feed.tasks[0].title, 'Live issue number 1');
+  assert.deepEqual(feed.tasks[0].assignees, [{ login: solver.login }]);
+  assert.deepEqual(feed.tasks[3].author, { login: maintainer.login, avatarUrl: maintainer.avatar_url });
+  assert.equal(feed.tasks[3].summary, '');
+  assert.doesNotMatch(JSON.stringify(feed), /PRIVATE-NOT-EXPORTED|untrusted-avatar/);
+  assert.equal(feed.tasks[2].acceptance, null);
+
+  const failed = await readGitHubFeed({ fallback: feed, checkedAt: secondCheck, fetchIssue: async () => new Response(null, { status: 503 }) });
+  assert.deepEqual(failed, feed);
+  const unlisted = await readGitHubFeed({
+    fallback: feed, checkedAt: secondCheck,
+    fetchIssue: async () => new Response(JSON.stringify([issue(5, { user: solver })])),
+  });
+  assert.deepEqual(unlisted.tasks, []);
+  assert.deepEqual(unlisted.activity, []);
+  assert.equal(unlisted.checkedCount, 0);
+  assert.equal(unlisted.checkedAt, secondCheck);
+});
+
+test('credits one distinct contributor for an owner decision on the exact closed issue evidence', async () => {
+  const issueNumber = 1;
+  const submissions = [
+    comment(issueNumber, 10, solver, 'The output of the work.', evidenceTime),
+    comment(issueNumber, 11, maintainer, `Rally accepted: ${commentUrl(issueNumber, 10)}`, decisionTime, { author_association: 'OWNER' }),
+    comment(issueNumber, 12, { type: 'User', login: 'other-solver' }, 'Other evidence.', evidenceTime),
+    comment(issueNumber, 13, solver, `Rally accepted: ${commentUrl(issueNumber, 12)}`, decisionTime, { author_association: 'COLLABORATOR' }),
+    comment(issueNumber, 14, maintainer, `Rally accepted: ${commentUrl(2, 12)}`, decisionTime, { author_association: 'OWNER' }),
+  ];
+  const calls = [];
+  const fetchIssue = async url => {
+    calls.push(url);
+    return new Response(JSON.stringify(url.includes('/comments') ? submissions : [
+      issue(issueNumber, { state: 'closed', comments: submissions.length, closed_at: decisionTime }),
+      issue(2, { state: 'closed', comments: 1 }),
+      issue(3, { comments: 9 }),
+    ]));
+  };
+  const feed = await readGitHubFeed({ checkedAt: initialCheck, fetchIssue });
+  assert.deepEqual(feed.tasks.map(task => task.stage), ['accepted', 'closed', 'open']);
+  assert.deepEqual(feed.tasks[0].acceptance, {
+    contributor: { login: solver.login },
+    judge: { login: maintainer.login, avatarUrl: maintainer.avatar_url },
+    evidenceUrl: commentUrl(1, 10), decisionUrl: commentUrl(1, 11),
+    at: '2026-11-25T10:00:00.000Z', submittedAt: '2026-11-25T09:00:00.000Z',
+  });
+  assert.equal(feed.activity.filter(event => event.kind === 'accepted').length, 1);
+  assert.doesNotMatch(JSON.stringify(feed), /The output of the work/);
+  assert.equal(calls.filter(url => url.includes('/comments')).length, 1);
+});
+
+test('handles new evidence edits, author self-credit, and owner self-credit without treating closure as acceptance', async () => {
+  const issueNumber = 1;
+  const author = { type: 'User', login: 'task-author' };
+  const editedAt = '2026-11-25T11:00:00Z';
+  const ownerDecision = { author_association: 'OWNER' };
+  const accept = (id, evidenceId, at = decisionTime) =>
+    comment(issueNumber, id, maintainer, `Rally accepted: ${commentUrl(issueNumber, evidenceId)}`, at, ownerDecision);
+  const submissions = [
+    comment(issueNumber, 10, solver, 'Revised contribution.', evidenceTime, { updated_at: editedAt }),
+    comment(issueNumber, 11, author, 'Task author evidence.', evidenceTime),
+    comment(issueNumber, 12, maintainer, 'Maintainer evidence.', evidenceTime),
+    accept(13, 10),
+    accept(14, 11),
+    accept(15, 12),
+  ];
+  const fetchIssue = async url => new Response(JSON.stringify(url.includes('/comments') ? submissions : [
+    issue(issueNumber, { state: 'closed', user: author, comments: submissions.length }),
+  ]));
+  const unknown = await readGitHubFeed({ checkedAt: initialCheck, fetchIssue });
+  assert.equal(unknown.tasks[0].stage, 'closed');
+  assert.equal(unknown.tasks[0].acceptance, null);
+
+  submissions.push(accept(16, 10, '2026-11-25T12:00:00Z'));
+  const resolved = await readGitHubFeed({ checkedAt: secondCheck, fetchIssue });
+  assert.equal(resolved.tasks[0].stage, 'accepted');
+  assert.equal(resolved.tasks[0].acceptance.decisionUrl, commentUrl(issueNumber, 16));
+  assert.equal(resolved.tasks[0].acceptance.submittedAt, '2026-11-25T11:00:00.000Z');
 });

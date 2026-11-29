@@ -1,18 +1,22 @@
 # Operate the public swarm hub
 
-The public feed shows the three issues in the [Swarm Rally demo repository](https://github.com/gallak87/swarm-rally-demo/issues). GitHub is where volunteers claim tasks and submit evidence, and where the maintainer records decisions. The app repo contains the feed and the GitHub Pages workflow.
+The public feed reads issues from the [Swarm Rally demo repository](https://github.com/gallak87/swarm-rally-demo/issues). GitHub holds claims, evidence, and review decisions. Swarm Rally links participants to their GitHub work and derives both leaderboards from those records.
 
 ## Maintain the demo
 
-1. Give each issue a small deliverable, a time budget, and an explicit check. Keep the related brief in [public/pilot.js](../public/pilot.js) aligned with it. Record the full public baseline commit and keep stable task IDs for previously shared links.
-2. Confirm a volunteer's claim in the issue before they start. Ask for the evidence specified in the brief, run the check, and record your decision on the same issue. Close the issue when the work is complete.
+1. Give each issue a small deliverable, a time budget, a named reviewer or checker, and an explicit acceptance check. Issues posted by the repo owner and issues marked `rally:ready` appear on refresh. Keep curated briefs in [public/pilot.js](../public/pilot.js) aligned with their issues. The feed retains their stable links and pinned baseline.
+2. Confirm a volunteer’s claim in the issue before they start. An assignee shows up as **Assigned** in the feed. Use `rally:in-review` when evidence is awaiting a decision.
 3. Run `RALLY_SYNC_GITHUB=1 node scripts/build-preview.mjs` to verify the feed and links locally. Update the Pages snapshot by deploying from `main`.
 
-Pages fetches the public demo issues when it builds. The status card shows the last successful check, and visitors can refresh it directly. A local preview build is offline unless you set `RALLY_SYNC_GITHUB=1`. An issue's **Open** or **Closed** state comes from GitHub. Confirm claim availability and review decisions in the issue itself.
+Pages fetches the public demo issues when it builds. The status card shows the last successful check, and visitors can refresh it directly. A local preview build is offline unless you set `RALLY_SYNC_GITHUB=1`. Confirm current claims and decisions in the GitHub issue.
 
 ## Give credit for an accepted result
 
-Check the public source issue or PR for the acceptance decision. Add a result entry in [public/pilot.js](../public/pilot.js) with a stable ID, task ID, contributor handle, checker, finding, and evidence link. The catalog build validates links and references before Pages deployment. Each published result has a shareable URL.
+1. Ask the solver to post their evidence as a comment on the task issue. The comment may link to the source artifact or PR.
+2. After checking it, post a comment as the demo repo owner on the same issue. Use `Rally accepted: ` followed by the full GitHub permalink to the solver’s evidence comment. Close the issue.
+3. After refresh, open the task or solver profile and confirm it links to the evidence and decision. One issue can contribute one acceptance. The seeker board counts accepted work from other people and shows how many distinct solvers contributed. The solver board counts accepted contributions.
+
+Closed issues without a qualifying decision remain **Closed**. Assignment tracks who can work on the issue. Credit follows the author of the accepted evidence comment. If they edit the evidence after acceptance, review it again and post a fresh decision.
 
 ## Run the first cohort
 

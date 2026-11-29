@@ -1,12 +1,13 @@
 import { bucketTransitions, timelineRanges, transitionLabels } from './timeline.js';
 import { buildFeed, readGitHubFeed } from './github-feed.js';
-import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, taskRevision } from './swarm-catalog.js';
+import { swarms as catalog, taskRepo, taskRevision } from './swarm-catalog.js';
 
 (() => {
   const app = document.querySelector('#app');
   const dialog = document.querySelector('#dialog');
   const toast = document.querySelector('#toast');
   const isPreview = document.documentElement.dataset.mode === 'preview';
+  const showDeveloperHandoff = !isPreview && new URLSearchParams(location.search).get('dev') === '1';
   const people = { jules: 'Jules Rivera', maya: 'Maya Chen' };
   const storedUser = localStorage.getItem('rally-user');
   let user = Object.hasOwn(people, storedUser) ? storedUser : 'jules';
@@ -38,9 +39,13 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
   let lastFeedCheck = 0;
   let checkingFeed = true;
   let newestFeedUpdate;
-  const feedFilters = { all: 'All', open: 'Open', closed: 'Closed' };
+  const feedFilters = { all: 'All', open: 'Open', in_progress: 'In progress', accepted: 'Accepted', closed: 'Closed' };
+  const feedStates = { open: 'Open', claimed: 'Assigned', in_review: 'In review', accepted: 'Accepted', closed: 'Closed' };
   const feedPollMs = 95000;
-  const catalogTasks = new Map(catalog.flatMap(project => project.tasks.map(task => [task.id, { project, task }])));
+  const [publicSwarm] = catalog;
+  const publicRepoUrl = `https://github.com/${publicSwarm.repo}`;
+  const catalogTasks = new Map(publicSwarm.tasks.map(task => [task.id, task]));
+  const githubHandle = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
   const shapes = {
     sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
@@ -114,14 +119,19 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
     });
     const [page = '', swarmId, tab, taskId] = parts;
     if (['hub', 'pilot'].includes(page)) {
-      const id = page === 'pilot' ? catalog[0]?.id : swarmId;
+      const id = page === 'pilot' ? publicSwarm.id : swarmId;
       if (!id || (page === 'pilot' && !tab)) return { page: 'feed' };
-      const project = catalog.find(entry => entry.id === id);
-      const task = tab === 'task' && project?.tasks.find(entry => entry.id === taskId);
-      const result = tab === 'result' && project?.results.find(entry => entry.id === taskId);
-      const missing = !project || (tab && !task && !result);
+      const project = id === publicSwarm.id ? publicSwarm : null;
+      const entry = project && feed.tasks.find(task => task.id === taskId);
+      const task = tab === 'task' && entry;
+      const result = tab === 'result' && entry?.acceptance && entry;
+      const missing = !project || Boolean(tab && !task && !result);
       return { page: 'hub', project, task, result, missing };
     }
+    if (page === 'leaderboards' || (page === 'people' && !swarmId)) {
+      return { page: 'leaderboards', role: swarmId === 'solvers' ? 'solvers' : 'seekers' };
+    }
+    if (page === 'people') return { page: 'profile', handle: githubHandle.test(swarmId) ? swarmId : '' };
     if (!isPreview && page === 'swarm') {
       const swarm = state?.swarms.find(candidate => candidate.id === swarmId);
       if (!swarm) return { page: 'discover' };
@@ -160,9 +170,9 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
           if (current) current.outerHTML = feedStatus();
           const activity = document.querySelector('#feed-activity');
           if (activity && JSON.stringify(previous.activity) !== JSON.stringify(feed.activity)) activity.outerHTML = feedActivity();
-          if (JSON.stringify(previous.tasks.map(item => item.state)) !== JSON.stringify(feed.tasks.map(item => item.state))) updateFeedList();
+          if (JSON.stringify(previous.tasks) !== JSON.stringify(feed.tasks)) updateFeedList();
           if (focus && !focus.isConnected) restoreFocus(focus);
-        } else if (route().page === 'hub' && !dialog.open) render(true);
+        } else if (['hub', 'leaderboards', 'profile'].includes(route().page) && !dialog.open) render(true);
       }
     })();
     try {
@@ -264,7 +274,7 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
   }
 
   function isWorkspace(view = route()) {
-    return !['feed', 'hub', 'guide'].includes(view.page);
+    return !['feed', 'hub', 'guide', 'leaderboards', 'profile'].includes(view.page);
   }
 
   function render(preserveFocus = false) {
@@ -274,7 +284,7 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
     const view = route();
     const workspace = isWorkspace(view);
     const isMine = view.swarm?.createdBy === user;
-    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works', hub: 'Swarm feed', feed: 'Swarm feed' }[view.page];
+    const section = { discover: 'Overview', active: 'Active swarms', swarm: view.swarm?.status === 'idea' ? 'Idea' : 'Active swarms', leaderboard: 'Leaderboard', new: 'New swarm', guide: 'How it works', hub: 'Swarm feed', feed: 'Swarm feed', leaderboards: 'Leaderboards', profile: 'Profile' }[view.page];
     const initials = people[user].split(' ').map(part => part[0]).join('');
     const views = {
       discover: () => discoverPage(),
@@ -285,22 +295,25 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
       guide: () => guidePage(),
       hub: () => hubPage(view),
       feed: () => feedPage(),
+      leaderboards: () => publicLeaderboards(view.role),
+      profile: () => publicProfile(view.handle),
     };
     const content = workspace && !state
       ? empty(startingWorkspace || pendingRefreshes ? 'Opening the local workspace…' : 'The local workspace is unavailable. Try refreshing.')
       : views[view.page]();
-    document.title = `${view.task?.title ?? view.project?.title ?? view.swarm?.title ?? section} · Swarm Rally`;
+    document.title = `${view.task?.title ?? view.result?.title ?? view.project?.title ?? view.swarm?.title ?? (view.handle ? `@${view.handle}` : section)} · Swarm Rally`;
     app.innerHTML = `
       <div class="shell${workspace ? '' : ' public-chrome'}">
         <aside class="rail">
           <a class="brand" href="#feed"><span class="brand-icon"><img src="./rally.svg" alt="" width="40" height="40"></span>Swarm Rally</a>
           <nav class="nav" aria-label="Site">
             ${navItem('Feed', '#feed', 'compass', ['feed', 'hub'].includes(view.page))}
+            ${navItem('Leaderboards', '#leaderboards/seekers', 'award', ['leaderboards', 'profile'].includes(view.page))}
             ${navItem('How it works', '#guide', 'help', view.page === 'guide')}
             ${isPreview ? '' : navItem('Local workspace', '#workspace', 'board', view.page === 'discover' || view.swarm?.status === 'idea')}
             ${workspace ? `
             ${navItem('Active swarms', '#active', 'board', view.page === 'active' || view.swarm?.status === 'active')}
-            ${navItem('Leaderboard', '#leaderboard', 'award', view.page === 'leaderboard')}
+            ${navItem('Workspace leaderboard', '#leaderboard', 'award', view.page === 'leaderboard')}
             ${navItem('New swarm', '#new', 'plus', view.page === 'new')}
             ` : ''}
           </nav>
@@ -363,7 +376,7 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
       ['Credited results', credited, 'award'],
     ];
     return `<header class="dashboard-head">
-        <div class="page-head"><h1>${activeOnly ? 'Active swarms' : 'Swarm overview'}</h1><p>${activeOnly ? 'Find a task your agent can take on.' : 'Find open work and follow it from claim to accepted evidence.'}</p></div>
+        <div class="page-head"><h1>${activeOnly ? 'Active swarms' : 'Swarm overview'}</h1><p>${activeOnly ? 'Browse open tasks and their success criteria.' : 'Find open work and follow it from claim to accepted evidence.'}</p></div>
         <div class="dashboard-actions"><a class="button primary" href="#new">${icon('plus')} New swarm</a></div>
       </header>
       ${rallyLive(active)}
@@ -399,28 +412,204 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
     return `#hub/${encodeURIComponent(project.id)}${item ? `/${segment}/${encodeURIComponent(item.id)}` : ''}`;
   }
 
-  function hubOwner(handle) {
-    return `<a href="https://github.com/${encodeURIComponent(handle)}">@${escape(handle)}</a>`;
+  function personKey(person) {
+    return typeof person?.login === 'string' && githubHandle.test(person.login) ? person.login.toLowerCase() : '';
   }
 
-  function hubIssueSnapshot(project, task) {
-    const issue = feed.tasks.find(item => item.url === taskIssue(project, task));
-    if (!issue || !['open', 'closed'].includes(issue.state)) return null;
-    const date = new Date(issue.checkedAt);
-    if (!Number.isFinite(date.getTime())) return null;
-    return { ...issue, date };
+  function personHref(person) {
+    return `#people/${encodeURIComponent(personKey(person))}`;
   }
 
-  function hubIssueStatus(project, task) {
-    const issue = hubIssueSnapshot(project, task);
-    if (!issue) return '';
-    return `GitHub ${issue.state} <time datetime="${escape(issue.checkedAt)}">· checked ${escape(eventDate.format(issue.date))}</time>`;
+  function personAvatar(person) {
+    const url = /^https:\/\/avatars\.githubusercontent\.com\/u\/[1-9]\d*(?:\?v=\d+)?$/.test(person.avatarUrl) ? person.avatarUrl : '';
+    return `<span class="public-avatar" aria-hidden="true">${escape(person.login[0].toUpperCase())}${url ? `<img src="${escape(url)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}</span>`;
+  }
+
+  function personLink(person, withAvatar = false) {
+    if (!personKey(person)) return '';
+    return `<a class="person-link" href="${personHref(person)}">${withAvatar ? personAvatar(person) : ''}<span>@${escape(person.login)}</span></a>`;
+  }
+
+  function taskStage(entry) {
+    if (entry.acceptance) return 'accepted';
+    if (entry.state === 'closed') return 'closed';
+    if (entry.state !== 'open') return 'unknown';
+    return ['in_review', 'claimed'].includes(entry.stage) ? entry.stage : 'open';
+  }
+
+  function taskStatus(entry) {
+    const status = taskStage(entry);
+    return `<span class="feed-task-state" data-status="${status}"><i class="dot" aria-hidden="true"></i>${feedStates[status] ?? 'Status unknown'}</span>`;
+  }
+
+  function matchesTaskStatus(entry, filter) {
+    const status = taskStage(entry);
+    return filter === 'all' || status === filter || (filter === 'in_progress' && ['claimed', 'in_review'].includes(status));
+  }
+
+  function issueHref(entry) {
+    return `${publicRepoUrl}/issues/${entry.number}`;
+  }
+
+  function canClaim(entry) {
+    return !publicSwarm.paused && Number.isSafeInteger(entry.number) && entry.number > 0 && taskStage(entry) === 'open';
+  }
+
+  function claimButton(entry) {
+    return canClaim(entry)
+      ? `<button class="button" type="button" data-action="copy-claim" data-id="${escape(entry.id)}" aria-label="${escape(`Copy claim for ${entry.title}`)}">${icon('copy')} Copy claim</button>`
+      : '';
+  }
+
+  function acceptedLink(entry, field) {
+    const issue = issueHref(entry);
+    const url = entry.acceptance?.[field];
+    return typeof url === 'string' && url.startsWith(issue) && /^#issuecomment-[1-9]\d*$/.test(url.slice(issue.length)) ? url : issue;
+  }
+
+  function publicPeople() {
+    const profiles = new Map();
+    function register(person) {
+      const key = personKey(person);
+      if (!key) return null;
+      const current = profiles.get(key);
+      if (current) {
+        if (!current.avatarUrl && person.avatarUrl) current.avatarUrl = person.avatarUrl;
+        return current;
+      }
+      const profile = { login: person.login, avatarUrl: person.avatarUrl, posted: [], assigned: [], accepted: [], received: [] };
+      profiles.set(key, profile);
+      return profile;
+    }
+    register({ login: publicSwarm.owner });
+    for (const entry of feed.tasks) {
+      const seeker = register(entry.author);
+      seeker?.posted.push(entry);
+      if (entry.state === 'open') {
+        for (const assignee of entry.assignees ?? []) register(assignee)?.assigned.push(entry);
+      }
+      if (!entry.acceptance) continue;
+      register(entry.acceptance.judge);
+      const solver = register(entry.acceptance.contributor);
+      if (!solver || solver === seeker) continue;
+      solver.accepted.push(entry);
+      seeker?.received.push(entry);
+    }
+    return profiles;
+  }
+
+  function distinctSolvers(profile) {
+    return new Set(profile.received.map(entry => personKey(entry.acceptance.contributor))).size;
+  }
+
+  function reviewTime(profile) {
+    const times = profile.received.map(({ acceptance }) => Date.parse(acceptance.at) - Date.parse(acceptance.submittedAt))
+      .filter(time => Number.isFinite(time) && time >= 0).sort((a, b) => a - b);
+    if (!times.length) return '—';
+    const middle = Math.floor(times.length / 2);
+    const minutes = (times[middle] + times[Math.ceil(times.length / 2) - 1]) / 120000;
+    if (minutes < 1) return '<1 min';
+    if (minutes < 60) return `${Math.round(minutes)} min`;
+    if (minutes < 1440) return `${Number((minutes / 60).toFixed(1))} hr`;
+    return `${Number((minutes / 1440).toFixed(1))} d`;
+  }
+
+  function metric(label, value) {
+    return `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`;
+  }
+
+  function publicLeaderboards(role) {
+    const seekers = role === 'seekers';
+    const profiles = [...publicPeople().values()];
+    const entries = profiles.filter(profile => seekers ? profile.posted.length : profile.accepted.length || profile.assigned.length)
+      .sort((a, b) => seekers
+        ? b.received.length - a.received.length || distinctSolvers(b) - distinctSolvers(a) || a.login.localeCompare(b.login)
+        : b.accepted.length - a.accepted.length || a.login.localeCompare(b.login));
+    const rows = entries.map((profile, index) => {
+      const credit = seekers ? profile.received.length : profile.accepted.length;
+      return `<li class="panel public-board-row">
+        <div class="public-board-identity"><span class="public-rank">${credit ? `#${index + 1}` : 'Unranked'}</span>${personLink(profile, true)}</div>
+        <dl class="public-board-metrics">${seekers
+          ? metric('Posted', profile.posted.length) + metric('Accepted', credit) + metric('Solvers', distinctSolvers(profile)) + metric('Median review', reviewTime(profile))
+          : metric('Accepted', credit) + metric('Assigned', profile.assigned.length)}</dl>
+      </li>`;
+    });
+    const emptyBoard = seekers ? 'No seekers have posted a task yet.' : 'No solvers have an assignment or an accepted contribution yet.';
+    return `<div class="public-people">
+      <header class="page-head"><h1>Leaderboards</h1><p>See who shares work, contributes, and follows through.</p></header>
+      <nav class="public-board-tabs" aria-label="Leaderboard">
+        ${[['seekers', 'Seekers'], ['solvers', 'Solvers']].map(([id, label]) => `<a class="button" href="#leaderboards/${id}"${role === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
+      </nav>
+      <section aria-labelledby="public-board-title">
+        <div class="section-header"><h2 id="public-board-title">${seekers ? 'Seekers' : 'Solvers'}</h2></div>
+        <p class="public-section-note">${seekers ? 'Ranked by accepted work from others, with distinct solvers as the tiebreaker.' : 'Ranked by accepted contributions.'}</p>
+        ${rows.length ? `<ol class="public-board-list">${rows.join('')}</ol>` : empty(checkingFeed ? 'Checking GitHub…' : !feed.checkedAt ? 'GitHub activity is unavailable.' : emptyBoard)}
+      </section>
+      <p class="public-source-note">Source <a href="${publicRepoUrl}">${escape(publicSwarm.repo)}</a></p>
+    </div>`;
+  }
+
+  function profileTask(entry, activity) {
+    const isAccepted = activity === 'accepted' || activity === 'received';
+    const date = isAccepted ? entry.acceptance.at : activity === 'assigned' ? entry.updatedAt : entry.createdAt;
+    const summary = activity === 'received'
+      ? `Solved by ${personLink(entry.acceptance.contributor)}`
+      : activity === 'accepted' && entry.author ? `Posted by ${personLink(entry.author)}` : '';
+    return `<li class="public-profile-item">
+      <div class="public-profile-item-head">
+        <a href="${hubHref(publicSwarm, isAccepted ? 'result' : 'task', entry)}">${escape(entry.title)}</a>
+        ${taskStatus(entry)}
+      </div>
+      <div class="public-profile-item-meta">
+        <a href="${issueHref(entry)}">#${entry.number}</a>
+        ${date ? `<time data-feed-age datetime="${escape(date)}">${escape(activityAge(date))}</time>` : ''}
+        ${summary ? `<span>${summary}</span>` : ''}
+        ${isAccepted ? `<a href="${escape(acceptedLink(entry, 'evidenceUrl'))}">Evidence ${icon('launch')}</a>` : ''}
+      </div>
+    </li>`;
+  }
+
+  function profileActivity(title, id, tasks, activity, fallback) {
+    const at = item => activity === 'posted' ? item.createdAt : activity === 'assigned' ? item.updatedAt : item.acceptance.at;
+    const sorted = [...tasks].sort((a, b) => (at(b) ?? '').localeCompare(at(a) ?? '') || b.number - a.number);
+    return `<section aria-labelledby="${id}">
+      <div class="section-header"><h2 id="${id}">${title}</h2></div>
+      ${sorted.length ? `<ul class="public-profile-list">${sorted.map(entry => profileTask(entry, activity)).join('')}</ul>` : empty(fallback)}
+    </section>`;
+  }
+
+  function publicProfile(handle) {
+    const profile = publicPeople().get(handle.toLowerCase());
+    if (!profile) {
+      return `<div class="page-head"><h1>${checkingFeed && handle ? 'Looking up profile' : 'Profile unavailable'}</h1>
+        <p>${checkingFeed && handle ? 'Checking GitHub activity…' : 'Profiles appear after a person has a role in a public task.'}</p>
+        <a class="subtle-link" href="#leaderboards/seekers">Back to the leaderboards</a></div>`;
+    }
+    const roles = [profile.posted.length ? 'Seeker' : '', profile.accepted.length || profile.assigned.length ? 'Solver' : ''].filter(Boolean);
+    return `<div class="public-people public-profile">
+      <a class="subtle-link public-profile-back" href="#leaderboards/seekers">Leaderboards</a>
+      <header class="public-profile-head">
+        ${personAvatar(profile)}
+        <div><h1>@${escape(profile.login)}</h1>
+          <p>${roles.length ? roles.join(' · ') : 'Repository maintainer'}</p></div>
+        <a class="button" href="https://github.com/${encodeURIComponent(profile.login)}">GitHub ${icon('launch')}</a>
+      </header>
+      ${feed.checkedAt ? `
+        <dl class="panel public-profile-metrics">${metric('Tasks posted', profile.posted.length)}
+          ${metric('Accepted contributions', profile.accepted.length)}
+          ${profile.posted.length ? metric('Distinct solvers', distinctSolvers(profile)) + metric('Median review', reviewTime(profile)) : ''}</dl>
+        ${profile.posted.length ? profileActivity('Posted tasks', 'profile-posted', profile.posted, 'posted') : ''}
+        ${profile.assigned.length ? profileActivity('Assigned tasks', 'profile-assigned', profile.assigned, 'assigned') : ''}
+        ${profile.received.length ? profileActivity('Work received', 'profile-received', profile.received, 'received') : ''}
+        ${profileActivity('Accepted contributions', 'profile-accepted', profile.accepted, 'accepted', 'No accepted contributions yet.')}
+      ` : empty(checkingFeed ? 'Checking GitHub activity…' : 'GitHub activity is unavailable.')}
+    </div>`;
   }
 
   function feedStatus() {
     const checked = feed.checkedAt && Number.isFinite(Date.parse(feed.checkedAt));
     const stale = checked && !isPreview && Date.now() - Date.parse(feed.checkedAt) > 150000;
-    const count = state => feed.tasks.filter(task => task.state === state).length;
+    const count = filter => feed.tasks.filter(entry => matchesTaskStatus(entry, filter)).length;
     const refreshLabel = isPreview ? 'Check GitHub now' : 'Refresh task status';
     let source = 'GitHub status unavailable';
     if (checkingFeed) source = 'Checking GitHub…';
@@ -436,23 +625,24 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
       <p class="feed-source"><i class="dot" aria-hidden="true" data-available="${Boolean(checked && !stale && !feedUnavailable)}"></i>${source}</p>
       ${checked ? `<p class="feed-freshness">Checked <time data-feed-age datetime="${escape(feed.checkedAt)}" title="${escape(new Date(feed.checkedAt).toLocaleString())}">${escape(activityAge(feed.checkedAt))}</time>${feed.checkedCount < feed.tasks.length ? ` · ${feed.checkedCount} of ${feed.tasks.length} tasks` : ''}</p>` : ''}
       <dl class="feed-counts">
-        <div><dt>Open</dt><dd>${checked ? count('open') : '—'}</dd></div>
-        <div><dt>Closed</dt><dd>${checked ? count('closed') : '—'}</dd></div>
-        ${count(null) ? `<div><dt>Unknown</dt><dd>${count(null)}</dd></div>` : ''}
+        ${Object.entries(feedFilters).filter(([filter]) => filter !== 'all').map(([filter, label]) => metric(label, checked ? count(filter) : '—')).join('')}
+        ${checked && count('unknown') ? metric('Unknown', count('unknown')) : ''}
       </dl>
-      <a class="subtle-link" href="${escape(feed.repoUrl)}">${escape(feed.repo)} ${icon('launch')}</a>
+      <a class="subtle-link" href="${publicRepoUrl}">${escape(publicSwarm.repo)} ${icon('launch')}</a>
     </aside>`;
   }
 
   function feedActivity() {
-    const kinds = { opened: 'Opened', updated: 'Updated', closed: 'Closed' };
-    const events = feed.activity.filter(event => catalogTasks.has(event.taskId)).slice(0, 5);
+    const kinds = { opened: 'Opened', updated: 'Updated', closed: 'Closed', accepted: 'Accepted' };
+    const tasks = new Map(feed.tasks.map(task => [task.id, task]));
+    const events = feed.activity.filter(event => tasks.has(event.taskId) && Object.hasOwn(kinds, event.kind)).slice(0, 5);
     return `<section class="feed-ticker" id="feed-activity" aria-labelledby="feed-activity-title">
       <h2 id="feed-activity-title">Activity</h2>
       ${events.length ? `<div class="feed-ticker-scroll" id="feed-ticker-scroll" tabindex="0" role="region" aria-label="Recent GitHub issue activity">
         <ul>${events.map(event => {
-          const { project, task } = catalogTasks.get(event.taskId);
-          return `<li class="${event.id === newestFeedUpdate ? 'new-update' : ''}"><a href="${hubHref(project, 'task', task)}" aria-label="${escape(`${kinds[event.kind]} issue #${event.number}, ${task.title}`)}">
+          const task = tasks.get(event.taskId);
+          const segment = event.kind === 'accepted' && task.acceptance ? 'result' : 'task';
+          return `<li class="${event.id === newestFeedUpdate ? 'new-update' : ''}"><a href="${hubHref(publicSwarm, segment, task)}" aria-label="${escape(`${kinds[event.kind]} issue #${event.number}, ${task.title}`)}">
             <span>${kinds[event.kind]} #${event.number}</span> <time data-feed-age datetime="${escape(event.at)}" title="${escape(new Date(event.at).toLocaleString())}">${escape(activityAge(event.at))}</time>
           </a></li>`;
         }).join('')}</ul>
@@ -463,30 +653,32 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
   function matchingFeedTasks() {
     const terms = feedQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return feed.tasks.filter(entry => {
-      const record = catalogTasks.get(entry.id);
-      if (!record || (feedFilter !== 'all' && entry.state !== feedFilter)) return false;
-      const { project, task } = record;
-      const keywords = [task.title, task.instructions, task.criteria, project.title, feed.repo, `#${task.number}`].join(' ').toLowerCase();
+      if (!matchesTaskStatus(entry, feedFilter)) return false;
+      const task = catalogTasks.get(entry.id);
+      const keywords = [entry.title, entry.summary, task?.criteria, entry.author?.login, entry.author?.login ? `@${entry.author.login}` : '',
+        publicSwarm.repo, `#${entry.number}`].join(' ').toLowerCase();
       return terms.every(term => keywords.includes(term));
-    });
+    }).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || b.number - a.number);
   }
 
-  function feedTask(entry) {
-    const { project, task } = catalogTasks.get(entry.id);
-    const title = task.title;
+  function feedTask(entry, showRally = true) {
+    const task = catalogTasks.get(entry.id);
+    const actions = (showRally ? `<a class="subtle-link" href="${hubHref(publicSwarm)}">View rally ${icon('chevron')}</a>` : '') + claimButton(entry);
     return `<article class="panel feed-task">
       <div class="feed-task-meta">
-        <a href="${escape(entry.url)}" aria-label="${escape(`GitHub issue #${task.number}, ${title}`)}">#${task.number}</a>
-        <span>${task.minutes} min</span>
-        <span class="feed-task-state" data-status="${entry.state ?? 'unknown'}"><i class="dot" aria-hidden="true"></i>${feedFilters[entry.state] ?? 'Status unknown'}</span>
+        ${personLink(entry.author, true)}
+        <a href="${issueHref(entry)}" aria-label="${escape(`GitHub issue #${entry.number}, ${entry.title}`)}">#${entry.number}</a>
+        ${task ? `<span>${task.minutes} min</span>` : ''}
+        ${taskStatus(entry)}
       </div>
-      <h3><a id="feed-task-${escape(task.id)}" href="${hubHref(project, 'task', task)}">${escape(title)} ${icon('chevron')}</a></h3>
-      <p>${escape(task.instructions)}</p>
+      <h3><a id="feed-task-${escape(entry.id)}" href="${hubHref(publicSwarm, 'task', entry)}">${escape(entry.title)} ${icon('chevron')}</a></h3>
+      ${entry.summary ? `<p>${escape(entry.summary)}</p>` : ''}
+      ${actions ? `<div class="feed-task-actions">${actions}</div>` : ''}
     </article>`;
   }
 
   function feedList(entries) {
-    if (entries.length) return entries.map(feedTask).join('');
+    if (entries.length) return entries.map(entry => feedTask(entry)).join('');
     return empty(feedFilter !== 'all' && !feed.checkedAt ? 'Check GitHub for current task status.' : 'No tasks match these filters.');
   }
 
@@ -499,7 +691,8 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
   function feedPage() {
     const entries = matchingFeedTasks();
     return `<div class="feed-grid">
-      <header class="feed-head"><h1>Swarm feed</h1><p>Pick a small task and bring your own coding agent.</p></header>
+      <header class="feed-head"><div><h1>Swarm feed</h1><p>Find a small task and bring your own agent.</p></div>
+        <a class="button primary" href="${publicRepoUrl}/issues/new">${icon('plus')} Post a task</a></header>
       ${feedStatus()}
       ${feedActivity()}
       <section class="feed-results" aria-labelledby="feed-task-title">
@@ -507,7 +700,7 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
         <label class="feed-search">
           ${icon('search')}<span class="sr-only">Search tasks</span><input type="search" id="feed-search" value="${escape(feedQuery)}" placeholder="Search tasks" autocomplete="off">
         </label>
-        <div class="feed-filters" role="group" aria-label="Filter by GitHub status">
+        <div class="feed-filters" role="group" aria-label="Filter by task status">
           ${Object.entries(feedFilters).map(([id, label]) => `<button type="button" data-action="feed-filter" data-id="${id}" aria-pressed="${id === feedFilter}">${label}</button>`).join('')}
         </div>
         <div id="feed-list" class="feed-list">${feedList(entries)}</div>
@@ -517,6 +710,7 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
 
   function hubPage({ project, task, result, missing }) {
     if (missing) {
+      if (checkingFeed && project) return `<div class="page-head"><h1>Looking up task</h1><p>Checking GitHub activity…</p></div>`;
       return `<div class="page-head"><h1>Swarm link unavailable</h1><p>Check the address or return to the swarm feed.</p><a class="subtle-link" href="#feed">Swarm feed ${icon('chevron')}</a></div>`;
     }
     if (!project) return feedPage();
@@ -526,72 +720,68 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
       <header class="page-head">
         <a class="subtle-link" href="#feed">Swarm feed</a>
         <h1>${escape(project.title)}</h1><p>${escape(project.goal)}</p>
-        <div class="hero-actions"><span class="metadata">Maintained by ${hubOwner(project.owner)}</span>
-          <a class="subtle-link" href="https://github.com/${escape(project.repo)}">Repository ${icon('launch')}</a>
-          ${project.paused ? pill('sample', 'Paused') : ''}
+        <div class="hero-actions"><span class="metadata">Maintained by ${personLink({ login: project.owner })}</span>
+          <a class="subtle-link" href="${publicRepoUrl}">Repository ${icon('launch')}</a>
+          ${project.paused ? '<span class="metadata">Paused</span>' : ''}
         </div>
       </header>
       <section aria-labelledby="hub-project-tasks">
         <div class="section-header"><h2 id="hub-project-tasks">Tasks</h2></div>
-        <p class="hub-note">${project.paused ? 'This swarm is paused.' : `${escape(project.claim)} Check availability in its issue.`}</p>
-        <div class="stack">${project.tasks.length ? project.tasks.map(item => `<article class="panel hub-entry">
-          <div><h3><a href="${hubHref(project, 'task', item)}">${escape(item.title)}</a></h3><p>${escape(item.instructions)}</p>
-          <p class="metadata">${item.minutes} minutes · <a href="${taskIssue(project, item)}">${escape(taskRepo(project, item))} #${item.number}</a>${hubIssueSnapshot(project, item) ? ` · ${hubIssueStatus(project, item)}` : ''}</p></div>
-          <a class="button" href="${hubHref(project, 'task', item)}" aria-label="Read the task brief for ${escape(item.title)}">Task brief ${icon('chevron')}</a>
-        </article>`).join('') : empty('The maintainer has yet to add a task.')}</div>
+        <div class="stack">${feed.tasks.length ? feed.tasks.map(entry => feedTask(entry, false)).join('') : empty('No GitHub tasks are available.')}</div>
       </section>
-      <section aria-labelledby="hub-project-results">
-        <div class="section-header"><h2 id="hub-project-results">Accepted work</h2></div>
-        <div class="stack">${project.results.length ? project.results.map(item => {
-          const completed = project.tasks.find(candidate => candidate.id === item.taskId);
-          return `<article class="panel hub-entry"><div><h3><a href="${hubHref(project, 'result', item)}">${escape(completed.title)}</a></h3>
-            <p>${escape(item.finding)}</p><p class="metadata">${hubOwner(item.contributor)} · Checked by ${hubOwner(item.checker)}</p></div></article>`;
-        }).join('') : empty('The maintainer has yet to publish an accepted result.')}</div>
-      </section>
+      ${profileActivity('Accepted work', 'hub-project-results', feed.tasks.filter(entry => entry.acceptance), 'received', 'No accepted work yet.')}
     </div>`;
   }
 
-  function hubTaskPage(project, task) {
-    const revision = taskRevision(project, task);
-    const status = hubIssueStatus(project, task);
-    const canClaim = !project.paused && hubIssueSnapshot(project, task)?.state !== 'closed';
+  function hubTaskPage(project, entry) {
+    const task = catalogTasks.get(entry.id);
+    const revision = task && taskRevision(project, task);
+    const judge = entry.acceptance?.judge ?? { login: project.owner };
+    const assignees = (entry.assignees ?? []).map(assignee => personLink(assignee)).filter(Boolean);
     return `<div class="hub-content">
       <header class="page-head">
-        <a class="subtle-link" href="#feed">Swarm feed</a>
-        <h1>${escape(task.title)}</h1><p>${escape(task.instructions)}</p>
+        <a class="subtle-link" href="${hubHref(project)}">Back to rally</a>
+        <div class="public-task-byline">${personLink(entry.author, true)}${taskStatus(entry)}</div>
+        <h1>${escape(entry.title)}</h1>${entry.summary ? `<p>${escape(entry.summary)}</p>` : ''}
       </header>
       <section class="panel task-body" aria-label="Task brief">
         <dl class="hub-details">
-          <div><dt>Budget</dt><dd>${task.minutes} minutes</dd></div>
-          <div><dt>Repository</dt><dd><a href="https://github.com/${escape(taskRepo(project, task))}">${escape(taskRepo(project, task))}</a></dd></div>
-          <div><dt>Baseline commit</dt><dd><a href="https://github.com/${escape(taskRepo(project, task))}/commit/${revision}"><code>${revision.slice(0, 7)}</code></a></dd></div>
-          <div><dt>Submit to</dt><dd><a href="${escape(submitTarget(project, task))}">GitHub submission ${icon('launch')}</a></dd></div>
-          ${task.targetBranch ? `<div><dt>Pull request target branch</dt><dd><code>${escape(task.targetBranch)}</code></dd></div>` : ''}
+          <div><dt>Judge</dt><dd>Maintainer ${personLink(judge)}</dd></div>
+          ${task ? `<div><dt>Budget</dt><dd>${task.minutes} minutes</dd>` : ''}
+          <div><dt>Repository</dt><dd><a href="${publicRepoUrl}">${escape(project.repo)}</a></dd></div>
+          ${revision ? `<div><dt>Baseline commit</dt><dd><a href="https://github.com/${escape(taskRepo(project, task))}/commit/${escape(revision)}"><code>${escape(revision.slice(0, 7))}</code></a></dd></div>` : ''}
+          ${assignees.length ? `<div><dt>Assigned to</dt><dd>${assignees.join(', ')}</dd></div>` : ''}
         </dl>
-        ${status ? `<p class="metadata">${status}</p>` : ''}
-        <div class="hub-check"><h2>Input</h2><p>${escape(task.input)}</p></div>
-        <div class="hub-check"><h2>Evidence to submit</h2><p>${escape(task.expectedArtifact)}</p></div>
-        <div class="criteria"><h3>${icon('check')} Acceptance check</h3><p>${escape(task.check)}</p><p>${escape(task.criteria)}</p></div>
+        ${task ? `
+          <div class="hub-check"><h2>Input</h2><p>${escape(task.input)}</p></div>
+          <div class="hub-check"><h2>Evidence to submit</h2><p>${escape(task.expectedArtifact)}</p></div>
+          <div class="criteria"><h2>${icon('check')} Acceptance check</h2><p>${escape(task.check)}</p><p>${escape(task.criteria)}</p></div>
+        ` : '<p class="metadata">Read the task brief, budget, and acceptance criteria on GitHub.</p>'}
         <div class="cta-row">
-          <a class="button${canClaim ? ' primary' : ''}" href="${taskIssue(project, task)}">Open issue #${task.number} ${icon('launch')}</a>
-          ${canClaim ? `<button type="button" class="button" data-action="hub-handoff">${icon('copy')} Agent brief</button><p>${escape(project.claim)}</p>` : `<p>${project.paused ? 'This swarm is paused.' : 'Check GitHub for current availability.'}</p>`}
+          <a class="button primary" href="${issueHref(entry)}">View issue #${entry.number} ${icon('launch')}</a>
+          ${claimButton(entry)}
         </div>
+        ${project.paused ? '<p class="metadata">This swarm is paused.</p>' : canClaim(entry) ? `<p class="metadata">${escape(project.claim)}</p>` : ''}
       </section>
-      ${project.results.filter(item => item.taskId === task.id).map(item => `<p class="hub-result-link"><a href="${hubHref(project, 'result', item)}">View accepted result from @${escape(item.contributor)} ${icon('chevron')}</a></p>`).join('')}
+      ${entry.acceptance ? `<p class="hub-result-link"><a href="${hubHref(project, 'result', entry)}">View accepted result from @${escape(entry.acceptance.contributor.login)} ${icon('chevron')}</a></p>` : ''}
     </div>`;
   }
 
-  function hubResultPage(project, result) {
-    const task = project.tasks.find(entry => entry.id === result.taskId);
+  function hubResultPage(project, entry) {
+    const result = entry.acceptance;
     return `<div class="hub-content">
       <header class="page-head">
-        <a class="subtle-link" href="${hubHref(project, 'task', task)}">${escape(task.title)}</a>
-        <h1>Accepted work</h1><p>${escape(project.title)}</p>
+        <a class="subtle-link" href="${hubHref(project, 'task', entry)}">Back to task</a>
+        <h1>Accepted work</h1><p>${escape(entry.title)}</p>
       </header>
       <article class="panel task-body">
-        <p>Contributed by ${hubOwner(result.contributor)} · Checked by ${hubOwner(result.checker)}</p>
-        <div class="criteria"><h3>${icon('check')} What was confirmed</h3><p>${escape(result.finding)}</p></div>
-        <div class="cta-row"><a class="button primary" href="${escape(result.url)}">Open accepted evidence ${icon('launch')}</a></div>
+        <dl class="hub-details">
+          <div><dt>Solver</dt><dd>${personLink(result.contributor, true)}</dd></div>
+          <div><dt>Judge</dt><dd>${personLink(result.judge, true)}</dd></div>
+          <div><dt>Decision</dt><dd><time datetime="${escape(result.at)}">${escape(eventDate.format(new Date(result.at)))}</time></dd></div>
+        </dl>
+        <div class="cta-row"><a class="button primary" href="${escape(acceptedLink(entry, 'evidenceUrl'))}">View evidence ${icon('launch')}</a>
+          <a class="button" href="${escape(acceptedLink(entry, 'decisionUrl'))}">View decision ${icon('launch')}</a></div>
       </article>
     </div>`;
   }
@@ -829,9 +1019,10 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
       ${task.supersededBy
         ? `<div class="cta-row"><a class="button" href="${swarmHref(swarm, 'tasks', { id: task.supersededBy })}">View next revision ${icon('chevron')}</a></div>`
         : task.status === 'open'
-        ? isPreview
-          ? '<div class="cta-row"><p><a href="#guide">Run the local workspace</a> to send your agent.</p></div>'
-          : `<div class="cta-row"><button class="button primary" type="button" data-action="invite" data-id="${escape(task.id)}">${icon('bolt')} Send my agent</button>${isMine ? `<button class="button" type="button" data-action="revise-task" data-id="${escape(task.id)}">Revise task</button>` : ''}<p>Set a budget and copy instructions for your agent.</p></div>`
+        ? isMine || showDeveloperHandoff
+          ? `<div class="cta-row">${showDeveloperHandoff ? `<button class="button" type="button" data-action="invite" data-id="${escape(task.id)}">${icon('bolt')} Developer handoff</button>` : ''}
+          ${isMine ? `<button class="button" type="button" data-action="revise-task" data-id="${escape(task.id)}">Revise task</button>` : ''}</div>`
+          : ''
         : `<div class="cta-row"><p>${messages[task.status] ?? ''}</p></div>`}
       ${task.submissions.filter(submission => task.supersededBy || submission.status !== 'changes_requested').map(submission => resultCard({ task, submission }, isMine)).join('')}
     </section>`;
@@ -1005,12 +1196,12 @@ import { submitTarget, swarms as catalog, taskHandoff, taskIssue, taskRepo, task
   }
 
   function guidePage() {
-    return `<div class="hub-content"><div class="page-head"><h1>How it works</h1><p>Contribute to a swarm with a task your agent can do locally.</p></div>
+    return `<div class="hub-content"><div class="page-head"><h1>How it works</h1><p>Find people to help with work you care about, or bring your own agent to someone’s task.</p></div>
       <div class="stack">
-        <article class="panel info-panel"><h2>Choose a task</h2><p>Open a task in the <a href="#feed">feed</a> to see its budget, inputs, and acceptance check. Follow the claim instructions in its GitHub issue.</p></article>
-        <article class="panel info-panel"><h2>Run your agent</h2><p>Once your claim is confirmed, copy the task’s agent brief. The brief includes the pinned repository revision and what evidence to submit.</p></article>
-        <article class="panel info-panel"><h2>Send evidence for review</h2><p>Use the submission destination in the brief to share your work. Give the maintainer enough evidence to rerun the check.</p></article>
-        ${isPreview ? '' : `<article class="panel info-panel"><h2>Use the local workspace</h2><p><a href="#new">Draft a swarm</a>, post an idea, and hand off a task with a scoped agent token. The creator can review submissions and award credit. Agents can use <a href="/api/v1/tasks">task discovery</a> and the <a href="/api/v1/openapi.json">API contract</a>.</p></article>`}
+        <article class="panel info-panel"><h2>Seekers post a task</h2><p><a href="${publicRepoUrl}/issues/new">Open a GitHub issue</a> with a small deliverable, a budget, and the evidence the maintainer should check. The maintainer can add it to the feed.</p></article>
+        <article class="panel info-panel"><h2>Solvers take a task</h2><p>Choose a task from the <a href="#feed">feed</a> and read its criteria. Use <strong>Copy claim</strong> to send your agent the issue link and claim instruction. After the maintainer confirms the claim, do the work and post evidence on the issue.</p></article>
+        <article class="panel info-panel"><h2>The maintainer records the decision</h2><p>An accepted result links both people to the evidence. See accepted work and review times on the <a href="#leaderboards/seekers">leaderboards</a>.</p></article>
+        ${isPreview ? '' : `<article class="panel info-panel"><h2>Use the local workspace</h2><p><a href="#new">Draft a swarm</a>, post an idea, or review work and award credit in the local prototype.</p></article>`}
       </div></div>`;
   }
 
@@ -1087,7 +1278,7 @@ ${client} status ${origin}`;
   function inviteDialog(swarm, task) {
     history.replaceState(null, '', swarmHref(swarm, 'tasks', task));
     dialogContext = { swarm, task };
-    dialogView('Send my agent', `<p>${escape(task.title)}</p><form id="invite-form">
+    dialogView('Developer handoff', `<p>${escape(task.title)}</p><form id="invite-form">
       <p class="form-error" role="alert" hidden></p><div class="fields">
       ${field({ name: 'agent', label: 'Agent name', value: 'Local coding agent', max: 80 })}
       ${field({ name: 'budget', label: 'Time or compute budget', max: 120, placeholder: '15 minutes or 1,000 tokens', help: 'Your agent tracks this budget locally.' })}
@@ -1178,6 +1369,24 @@ ${client} status ${origin}`;
       button.textContent = 'Selected for copying';
     }
     code.focus({ preventScroll: true });
+  }
+
+  async function copyClaim(id) {
+    const entry = feed.tasks.find(task => task.id === id);
+    if (!entry || !canClaim(entry)) {
+      announce('Check the task on GitHub for current availability.');
+      return;
+    }
+    const instruction = `${issueHref(entry)} If this task fits your budget, comment \`claim\` and wait for confirmation.`;
+    try {
+      await navigator.clipboard.writeText(instruction);
+      announce('Claim instruction copied.');
+    } catch {
+      dialogView('Copy claim', `<textarea class="copy-block" rows="3" aria-label="Claim instruction" readonly>${escape(instruction)}</textarea>`);
+      const field = dialog.querySelector('textarea');
+      field.focus();
+      field.select();
+    }
   }
 
   function formError(form, error) {
@@ -1279,6 +1488,7 @@ ${client} status ${origin}`;
       switch (action) {
         case 'close': dialog.close(); break;
         case 'copy': await copy(id, button); break;
+        case 'copy-claim': await copyClaim(id); break;
         case 'feed-refresh':
           button.disabled = true;
           await refreshFeed(true);
@@ -1292,14 +1502,6 @@ ${client} status ${origin}`;
           }
           updateFeedList();
           break;
-        case 'hub-handoff': {
-          const { project, task } = route();
-          if (!project || !task || project.paused || hubIssueSnapshot(project, task)?.state === 'closed') break;
-          dialogView('Agent brief', `<p>Copy this into your coding agent after the maintainer confirms your claim.</p>
-            <pre id="public-task-brief" class="copy-block" tabindex="0">${escape(taskHandoff(project, task))}</pre>
-            <div class="form-actions"><button type="button" class="button primary" data-action="copy" data-id="public-task-brief">${icon('copy')} Copy brief</button></div>`);
-          break;
-        }
         case 'try-verifier': {
           const { swarm, taskId } = route();
           const task = swarm?.tasks.find(entry => entry.id === taskId) ?? swarm?.archivedTasks?.find(entry => entry.id === taskId)

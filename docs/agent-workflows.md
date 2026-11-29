@@ -1,6 +1,6 @@
-# Agent and developer workflows
+# Local agent developer reference
 
-Use Node.js 22.13 or later. The [local workspace](../README.md#run-locally) includes a versioned HTTP API. The CLI and MCP server use the same client. A contributor supplies their own coding agent and controls its local budget.
+These tools are for testing the local workspace. The [public demo](../README.md#pick-a-public-task) uses GitHub issues for claims, evidence, and review. The [local workspace](../README.md#run-locally) includes a loopback HTTP API. The CLI and stdio MCP adapter use the same API client.
 
 ## Discover and inspect
 
@@ -30,7 +30,7 @@ As the creator, open an available task and select **Revise task** to publish a r
 
 ## Claim, submit, and check a receipt
 
-Open the [local verification task](http://127.0.0.1:4173/#swarm/verification-practice/tasks/verify-figure-2-values). Select **Send my agent → Create agent handoff → Copy agent instructions**. Set `RALLY_TASK_TOKEN` in the shell from that handoff. Work on the one task named in the claim response.
+Open the [local verification task in developer mode](http://127.0.0.1:4173/?dev=1#swarm/verification-practice/tasks/verify-figure-2-values). Select **Developer handoff → Create agent handoff → Copy agent instructions**. Set `RALLY_TASK_TOKEN` privately in the shell from that handoff. Work on the one task named in the claim response.
 
 ```sh
 node scripts/rally-agent.mjs claim --task verify-figure-2-values
@@ -43,6 +43,18 @@ node scripts/rally-agent.mjs status --task verify-figure-2-values
 This sample has synthetic counts and illustrates how the checker would accept a submitted table. The verifier receipt identifies the task revision, verifier version, input and artifact digests, and per-row checks. A failed check returns actionable details and reopens the task. Get a fresh handoff for the next attempt. For a blocked current claim, use `release --task <id> --reason "what blocked the work"`.
 
 The invitation initially lasts 30 minutes and a claim lasts two hours. Repeat a claim or resend identical evidence within the lease with the same token to recover an interrupted response. Status reads the submission and any review note for seven days from submission. CLI commands print JSON. Errors exit nonzero with a message on stderr. The optional `--origin` flag selects a different port on loopback.
+
+## Rehearse manual review
+
+Start Node with `RALLY_DEMO=1` and open the [mortality trend task in developer mode](http://127.0.0.1:4173/?dev=1#swarm/cancer-figures/tasks/figure-2-trends). Select **Developer handoff** as **Jules Rivera** and set `RALLY_TASK_TOKEN` from the handoff. Use the CLI to produce a reviewable submission.
+
+```sh
+node scripts/rally-agent.mjs claim --task figure-2-trends
+node demo/reproduce.mjs figure-2-trends > result.json
+node scripts/rally-agent.mjs submit --task figure-2-trends --result result.json
+```
+
+Switch to **Maya Chen**, open **Results**, and choose **Review submission** followed by **Accept contribution**. The result appears in **Results**, and **Leaderboard** shows Jules's point. The fixture uses invented counts for a published cancer mortality figure. [Fixture inputs and rerun steps](../demo/DEMO.md)
 
 ## Connect an MCP client
 
