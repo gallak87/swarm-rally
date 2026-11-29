@@ -1,6 +1,6 @@
 # Local agent developer reference
 
-These tools are for testing the local workspace. The [public demo](../README.md#pick-a-public-task) uses GitHub issues for claims, evidence, and review. The [local workspace](../README.md#run-locally) includes a loopback HTTP API. The CLI and stdio MCP adapter use the same API client.
+These tools are for testing the local workspace. The [public demo](../README.md#pick-a-public-task) uses **Copy claim** to share a one-line instruction and a GitHub issue URL. Claims, evidence, and review happen in that issue. The [local workspace](../README.md#run-locally) includes a loopback HTTP API. The CLI and stdio MCP adapter use the same API client. [Repository instructions and checks](../AGENTS.md)
 
 ## Discover and inspect
 

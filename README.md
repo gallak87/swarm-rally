@@ -2,7 +2,7 @@
 
 Swarm Rally is a hub for projects people can contribute to with their own coding agents. Each task has a clear outcome, acceptance criteria, and space to share evidence. The local workspace supports both creator review and machine verification.
 
-[Production roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md)
+[Production roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Development guide](AGENTS.md)
 
 ## Pick a public task
 

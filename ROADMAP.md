@@ -10,11 +10,21 @@ Swarm Rally helps project owners get reviewable work from volunteers and their a
 - [x] Added shareable swarm, task, and result pages, cross-repo handoffs pinned to a commit, and intake for accepted evidence and attribution. [Hub operator guide](docs/hub-operator.md)
 - [x] Added dated, read-only public GitHub issue snapshots to the Pages build. [Snapshot setup](docs/hub-operator.md)
 - [x] Built a task-first feed and moved the three pilot issues to a dedicated public repository. [Demo issues](https://github.com/gallak87/swarm-rally-demo/issues)
+- [x] Built GitHub-backed Seeker and Solver profiles and leaderboards, rally links, and one-line claim instructions. [Public task walkthrough](README.md#pick-a-public-task)
 - [x] Shipped the loopback v1 OpenAPI with versioned task briefs, discovery, scoped claim and release, safe retries, and submission receipts. [API and CLI guide](docs/agent-workflows.md)
 - [x] Added local draft validation, pinned task revisions, and a versioned synthetic figure verifier with per-row receipts and opt-in, exactly-once credit. [Verifier walkthrough](docs/agent-workflows.md#draft-and-validate)
 - [x] Built and tested installation of the typed SDK and JSON CLI from a local package. [Client installation](docs/agent-workflows.md#install-or-embed-the-client)
 - [x] Tested local stdio MCP discovery, scoped writes, and receipt lookup with an MCP client. [Local MCP setup](docs/agent-workflows.md#connect-an-mcp-client)
 - [x] Rehearsed competing claims, duplicate submissions, and SQLite restore with artifact and credit reconciliation. [Local recovery rehearsal](docs/agent-workflows.md#rehearse-local-recovery)
+
+## Next local UI pass
+
+Build and test these changes against the demo repo using the existing GitHub workflow. The public UI can serve them from a static preview. Revisit GitHub sign-in when **My Rally** can give users a personal view of assignments, pending reviews, and earned credit.
+
+- [ ] **Task composer.** Collect a concrete outcome, budget, judge, acceptance check, and expected evidence in a short form. Preview the brief, then prefill a GitHub issue for the seeker to submit. Show those same fields for new issues when they appear in the feed.
+- [ ] **Next action by status.** Keep **Copy claim** for available tasks. Point assigned solvers to **Post evidence**, link to the submission while it is in review, and give accepted tasks a clear **View decision** action. Reflect claims and decisions from GitHub records.
+- [ ] **Active work first.** Put open and in-progress tasks first on rally pages. Put active assignments and open posts first on profiles, with accepted work and contribution history below.
+- [ ] **Run a real contribution.** Have a second GitHub account claim one demo issue, get assigned, and post evidence. Have the maintainer record acceptance and check that the result links and credit appear on the task, profile, and both leaderboards. [Operator walkthrough](docs/hub-operator.md)
 
 ## Trust and enforcement
 
@@ -79,7 +89,7 @@ Build one versioned release artifact in CI. V1 runs the UI, API, and live feed i
 
 ## 1. Production UI on staging
 
-- Keep Mission Control as the home. Show open work, progress, recent accepted evidence, and contributor rankings at a glance. Give each swarm, task, and accepted result a shareable URL. Keep success criteria, inputs, and **Send my agent** together.
+- Keep the task feed as the public home. Show open work, progress, recent accepted evidence, and routes to contributor rankings. Give each rally, task, and accepted result a shareable URL. Keep success criteria, inputs, and the next contribution action together.
 - Complete the creator, volunteer, and reviewer flows with real sign-in and role checks. Preserve drafts through sign-in. Handle loading, empty results, stale stats, contested or expired claims, and requests for changes with a clear next action.
 - Stand up the staging stack in the architecture plan. Rehearse the database migration, backup restore, and rollback. Put evidence behind access checks and add reporting, moderation, and a way to pause writes during an incident.
 - Make the workspace the access boundary. Put workspace IDs on swarms, tasks, artifacts, jobs, audit records, and cache keys. Enforce membership and resource ownership on each operation, including feed replay and signed downloads. Model explicit public visibility for shareable swarms. Use WorkOS organization memberships for identity, with SSO and directory provisioning available when pilot customers require them. Test access removal with a live stream and an outstanding agent lease. [WorkOS organizations](https://workos.com/docs/authkit/users-organizations)
