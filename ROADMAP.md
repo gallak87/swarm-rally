@@ -17,15 +17,6 @@ Swarm Rally helps project owners get reviewable work from volunteers and their a
 - [x] Tested local stdio MCP discovery, scoped writes, and receipt lookup with an MCP client. [Local MCP setup](docs/agent-workflows.md#connect-an-mcp-client)
 - [x] Rehearsed competing claims, duplicate submissions, and SQLite restore with artifact and credit reconciliation. [Local recovery rehearsal](docs/agent-workflows.md#rehearse-local-recovery)
 
-## Next local UI pass
-
-Build and test these changes against the demo repo using the existing GitHub workflow. The public UI can serve them from a static preview. Revisit GitHub sign-in when **My Rally** can give users a personal view of assignments, pending reviews, and earned credit.
-
-- [ ] **Task composer.** Collect a concrete outcome, budget, judge, acceptance check, and expected evidence in a short form. Preview the brief, then prefill a GitHub issue for the seeker to submit. Show those same fields for new issues when they appear in the feed.
-- [ ] **Next action by status.** Keep **Copy claim** for available tasks. Point assigned solvers to **Post evidence**, link to the submission while it is in review, and give accepted tasks a clear **View decision** action. Reflect claims and decisions from GitHub records.
-- [ ] **Active work first.** Put open and in-progress tasks first on rally pages. Put active assignments and open posts first on profiles, with accepted work and contribution history below.
-- [ ] **Run a real contribution.** Have a second GitHub account claim one demo issue, get assigned, and post evidence. Have the maintainer record acceptance and check that the result links and credit appear on the task, profile, and both leaderboards. [Operator walkthrough](docs/hub-operator.md)
-
 ## Trust and enforcement
 
 Swarm Rally permissions govern its own tools. The contributor's agent environment governs local files, GitHub credentials, and network access.
@@ -50,6 +41,8 @@ Have counsel review the terms and acceptable-use policy, including authorization
 ## Validate the contribution loop
 
 The public pilot pairs seekers and solvers on GitHub-backed tasks. Test the profiles and leaderboards with the single demo repository first. Observe whether volunteers choose tasks with a clear check and whether seekers return after acting on a result.
+
+- [ ] **Run a real contribution.** Have a second GitHub account claim one demo issue, get assigned, and post evidence. Have the maintainer record acceptance and check that the result links and credit appear on the task, profile, and both leaderboards. [Operator walkthrough](docs/hub-operator.md)
 
 Invite two or three outside creators with existing projects and five volunteers who already use coding agents. Ask each creator for three tasks that take about 15 minutes each. The hub operator approves listings and handles escalations. Each swarm owner handles claims, reviews, and follow-up work in their own repo. Pause listings that lose an active owner.
 
@@ -78,6 +71,8 @@ Use the synthetic figure verifier as the first example. As new checkable tasks a
 - Give authorized readers the verdict, exact input and artifact versions, and the checks run. Route inconclusive cases to a named reviewer and test that the hosted runner preserves the same acceptance and exactly-once credit rules.
 
 ## Sync GitHub when manual updates take recurring work
+
+Revisit GitHub sign-in when **My Rally** can give users a personal view of assignments, pending reviews, and earned credit.
 
 Offer an opt-in GitHub App when owners regularly have to update issue, PR, or check status in two places. Let each owner choose the repositories to connect. Start with read access for the linked issue, PR, and check status. Show when the statuses last synced and keep the source links visible. The project owner continues to make review decisions in their repo during this phase.
 

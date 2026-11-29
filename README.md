@@ -8,8 +8,10 @@ Swarm Rally is a hub for projects people can contribute to with their own coding
 
 The Swarm Feed shows tasks and activity from the [public demo repository](https://github.com/gallak87/swarm-rally-demo/issues). Use search and status filters to find a task. Each seeker or solver profile links back to its GitHub account and the work it posted or completed.
 
+To post a task, choose **Post a task** on the feed, enter the outcome, budget, judge, check, and evidence, then preview the brief. **Continue on GitHub** opens a prefilled issue for you to submit.
+
 1. Open a task to see the work, evidence, and review check. **Copy claim** gives your agent one line with the issue link and the claim instruction. Use **View rally** to see the project and its other tasks. Wait for the maintainer to confirm your claim on GitHub.
-2. Work with your own agent and post the evidence as a comment on the same issue. Include a PR link there if you made a code change.
+2. Work with your own agent and post the evidence as a comment on the same issue. Start the comment with `Rally evidence:` on its own line. Include a PR link if you made a code change.
 3. The maintainer records acceptance in the issue. The resulting credit appears on the solver’s profile and counts toward the seeker’s track record after the GitHub status refreshes. [Hub operator guide](docs/hub-operator.md)
 
 ## Run locally

@@ -1,4 +1,5 @@
 import { swarms, taskIssue, taskRepo, validateCatalog } from './swarm-catalog.js';
+import { parseIssueBody } from './task-brief.js';
 
 const loginPattern = /^[a-z0-9][a-z0-9-]{0,38}$/i;
 const avatarPattern = /^https:\/\/avatars\.githubusercontent\.com\/u\/[1-9]\d*(?:\?v=\d+)?$/;
@@ -26,7 +27,7 @@ function issueNumber(url, repo) {
   return /^[1-9]\d*$/.test(suffix) && Number.isSafeInteger(number) ? number : null;
 }
 
-function acceptedResult(comments, owner, url, issue) {
+function issueComments(comments, url, issue) {
   const records = new Map();
   for (const comment of comments) {
     if (!Number.isSafeInteger(comment?.id) || comment.id < 1 || typeof comment.body !== 'string') continue;
@@ -40,6 +41,10 @@ function acceptedResult(comments, owner, url, issue) {
       records.set(link.toLowerCase(), { link, id: comment.id, person, at, updatedAt, body: comment.body, association: comment.author_association });
     }
   }
+  return records;
+}
+
+function acceptedResult(records, owner, issue) {
   const ownerLogin = owner.toLowerCase();
   const authorLogin = issue.author?.login.toLowerCase();
   const decisions = [...records.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
@@ -58,6 +63,17 @@ function acceptedResult(comments, owner, url, issue) {
       at: decision.updatedAt,
       submittedAt: evidence.updatedAt,
     };
+  }
+  return null;
+}
+
+function reviewEvidence(records, assignees) {
+  const assigned = new Set(assignees.map(person => person.login.toLowerCase()));
+  const submissions = [...records.values()].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
+  for (const { person, body, link } of submissions) {
+    if (!assigned.has(person.login.toLowerCase())) continue;
+    const [marker, ...evidence] = body.split(/\r?\n/);
+    if (marker.trim() === 'Rally evidence:' && evidence.some(line => line.trim())) return link;
   }
   return null;
 }
@@ -104,12 +120,17 @@ async function fetchGitHubIssues({
       if (updatedAt) status.updatedAt = updatedAt;
       if (closedAt) status.closedAt = closedAt;
       if (typeof issue.title === 'string' && issue.title.trim()) status.title = issue.title.trim().slice(0, 256);
+      const brief = parseIssueBody(issue.body);
+      if (brief) status.brief = brief;
       if (author) status.author = author;
       if (Array.isArray(issue.assignees)) status.assignees = issue.assignees.map(account).filter(Boolean);
       if (labels.includes('rally:in-review')) status.inReview = true;
-      if (owner && status.state === 'closed' && Number.isInteger(issue.comments) && issue.comments >= 2) {
-        reviewCandidates.set(issueUrl, { number, status });
-      } else if (owner && status.state === 'closed') status.acceptance = null;
+      const closed = status.state === 'closed';
+      const canReadReview = !closed && status.inReview && status.assignees?.length > 0;
+      if (owner && Number.isInteger(issue.comments) &&
+          ((closed && issue.comments >= 2) || (canReadReview && issue.comments >= 1))) {
+        reviewCandidates.set(issueUrl, { number, status, closed });
+      } else if (owner && closed) status.acceptance = null;
       statuses.set(issueUrl, status);
     }
 
@@ -149,10 +170,13 @@ async function fetchGitHubIssues({
       }));
     }
 
-    for (const [url, { number, status }] of reviewCandidates) {
+    for (const [url, { number, status, closed }] of reviewCandidates) {
       const comments = [];
       const finished = await pages(`/${number}/comments?per_page=${pageSize}`, entries => comments.push(...entries));
-      if (finished) status.acceptance = acceptedResult(comments, owner, url, status);
+      if (!finished) continue;
+      const records = issueComments(comments, url, status);
+      if (closed) status.acceptance = acceptedResult(records, owner, status);
+      else status.reviewEvidenceUrl = reviewEvidence(records, status.assignees);
     }
     return { repo, complete, statuses: [...statuses] };
   }));
@@ -192,13 +216,15 @@ export function buildFeed(issueStatuses = {}, { checkedAt, complete = false } = 
       id: task?.id ?? `issue-${number}`,
       number,
       title: status?.title ?? task?.title ?? `Issue #${number}`,
-      summary: task?.instructions ?? '',
+      summary: status?.brief?.outcome ?? task?.instructions ?? '',
+      brief: status?.brief ?? null,
       url,
       state,
       stage,
       author: status?.author ?? null,
       assignees,
       acceptance,
+      reviewEvidenceUrl: stage === 'in_review' ? status.reviewEvidenceUrl ?? null : null,
       checkedAt: state ? githubTimestamp(status.checkedAt) : null,
       createdAt: state ? githubTimestamp(status.createdAt) : null,
       updatedAt: state ? githubTimestamp(status.updatedAt) : null,

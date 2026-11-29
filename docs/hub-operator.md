@@ -4,8 +4,8 @@ The public feed reads issues from the [Swarm Rally demo repository](https://gith
 
 ## Maintain the demo
 
-1. Give each issue a small deliverable, a time budget, a named reviewer or checker, and an explicit acceptance check. Issues posted by the repo owner and issues marked `rally:ready` appear on refresh. Keep curated briefs in [public/pilot.js](../public/pilot.js) aligned with their issues. The feed retains their stable links and pinned baseline.
-2. Confirm a volunteer’s claim in the issue before they start. An assignee shows up as **Assigned** in the feed. Use `rally:in-review` when evidence is awaiting a decision.
+1. Use **Post a task** in Swarm Rally to draft the outcome, budget, judge, acceptance check, and evidence. Preview the brief and submit the prefilled issue on GitHub. Issues posted by the repo owner and issues marked `rally:ready` appear on refresh. When editing the issue, keep the brief marker, headings, and quoted fields so the feed can read them. Keep the original curated briefs in [public/pilot.js](../public/pilot.js) aligned with their issues.
+2. Confirm a volunteer’s claim in the issue before they start. An assignee shows up as **Assigned** in the feed. Ask the assignee to start their evidence comment with `Rally evidence:` on its own line. Apply `rally:in-review` when evidence is awaiting a decision. The feed links to the latest qualifying comment from an assignee.
 3. Run `RALLY_SYNC_GITHUB=1 node scripts/build-preview.mjs` to verify the feed and links locally. Update the Pages snapshot by deploying from `main`.
 
 Pages fetches the public demo issues when it builds. The status card shows the last successful check, and visitors can refresh it directly. A local preview build is offline unless you set `RALLY_SYNC_GITHUB=1`. Confirm current claims and decisions in the GitHub issue.

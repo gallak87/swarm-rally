@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { buildFeed, readGitHubFeed } from '../public/github-feed.js';
 import { validateCatalog } from '../public/swarm-catalog.js';
 
-const publicFiles = ['app.js', 'github-feed.js', 'pilot.js', 'swarm-catalog.js', 'timeline.js', 'styles.css', 'rally.svg'];
+const publicFiles = ['app.js', 'github-feed.js', 'pilot.js', 'swarm-catalog.js', 'task-brief.js', 'timeline.js', 'styles.css', 'rally.svg'];
 const retiredDemoFiles = [
   'DEMO.md', 'live-seeds.mjs', 'reproduce.mjs', 'synthetic-mortality.json',
   'sample-flow.svg', 'sample-sites.svg', 'sample-trends.svg', 'figure-2-values.v1.json',

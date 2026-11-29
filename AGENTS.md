@@ -30,6 +30,6 @@ The tests use temporary loopback servers. The preview builds into `dist/preview/
 
 ## Code and planning
 
-- `public/app.js` and `public/styles.css` contain the UI for the public preview and local workspace. `public/github-feed.js` handles the GitHub snapshot. `public/pilot.js` holds brief details and stable links for the original demo tasks.
+- `public/app.js` and `public/styles.css` contain the UI for the public preview and local workspace. `public/github-feed.js` handles the GitHub snapshot. `public/task-brief.js` defines the issue brief shared by the composer and snapshot reader. `public/pilot.js` holds brief details and stable links for the original demo tasks.
 - `server.mjs` serves the local app. `lib/store.mjs` implements SQLite claims, evidence, and review. `scripts/build-preview.mjs` packages the Pages preview.
-- Check the [next local UI pass](ROADMAP.md#next-local-ui-pass) before starting UI work. Keep startup and workflow docs current when the corresponding commands or behaviors change. See [architecture](ARCHITECTURE.md) for hosted plans.
+- Check the [pilot validation plan](ROADMAP.md#validate-the-contribution-loop) when changing the contribution flow. Keep startup and workflow docs current when the corresponding commands or behaviors change. See [architecture](ARCHITECTURE.md) for hosted plans.

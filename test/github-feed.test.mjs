@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { buildFeed, readGitHubFeed } from '../public/github-feed.js';
 import { pilotSwarm } from '../public/pilot.js';
 import { taskIssue } from '../public/swarm-catalog.js';
+import { formatIssueBody, normalizeTaskBrief, parseIssueBody } from '../public/task-brief.js';
 
 const initialCheck = '2026-11-26T12:00:00.000Z';
 const secondCheck = '2026-11-26T12:05:00.000Z';
@@ -210,4 +211,91 @@ test('handles new evidence edits, author self-credit, and owner self-credit with
   assert.equal(resolved.tasks[0].stage, 'accepted');
   assert.equal(resolved.tasks[0].acceptance.decisionUrl, commentUrl(issueNumber, 16));
   assert.equal(resolved.tasks[0].acceptance.submittedAt, '2026-11-25T11:00:00.000Z');
+});
+
+test('formats a task draft as Markdown and roundtrips literal content without adding headings', () => {
+  const draft = normalizeTaskBrief({
+    title: '  Check the new screen ',
+    outcome: 'Read the public result.\r\n\r\n### Budget\nLiteral <script> & **stars** and \\slashes.',
+    budget: '  10 minutes ',
+    judge: '@maintainer or workflow CI',
+    check: 'Looks the same at 320px.',
+    evidence: 'Report the results for query + % (two values).',
+  });
+  assert.equal(draft.title, 'Check the new screen');
+  assert.equal(draft.budget, '10 minutes');
+  const { title, ...brief } = draft;
+  const body = formatIssueBody(draft);
+  assert.deepEqual(parseIssueBody(body), brief);
+  assert.equal(body.split('\n').filter(line => line === '### Budget').length, 1);
+  assert.match(body, /^<!-- swarm-rally-task:v1 -->\n\n### Outcome/);
+  assert.equal(parseIssueBody(body.replace('### Judge', '### Unknown')), null);
+  assert.equal(parseIssueBody(body.replace('> 10 minutes', 'Unquoted text')), null);
+  assert.equal(parseIssueBody(body.replace('> 10 minutes', '> ' + 'x'.repeat(80))), null);
+  assert.throws(() => normalizeTaskBrief({ ...draft, evidence: '   ' }), /Expected evidence is required/);
+  assert.throws(() => normalizeTaskBrief({ ...draft, budget: '10 minutes\nanother line' }), /Budget must be on one line/);
+});
+
+test('publishes only the recognized draft fields and preserves curated issue links', async () => {
+  const draft = {
+    title: 'Compare the issue status',
+    outcome: 'Keep the issue state accurate.',
+    budget: '10 minutes',
+    judge: '@maintainer',
+    check: 'Compare the view with the issue.',
+    evidence: 'Post a screenshot of the source.',
+  };
+  const feed = await readGitHubFeed({
+    checkedAt: initialCheck,
+    fetchIssue: async () => new Response(JSON.stringify([
+      issue(1, { body: 'Legacy body remains on GitHub.' }),
+      issue(4, { title: draft.title, body: formatIssueBody(draft) }),
+      issue(5, { body: 'Unstructured text remains on GitHub.' }),
+    ])),
+  });
+  assert.equal(feed.tasks[0].id, pilotSwarm.tasks[0].id);
+  assert.equal(feed.tasks[0].summary, pilotSwarm.tasks[0].instructions);
+  assert.equal(feed.tasks[0].brief, null);
+  const { title, ...brief } = draft;
+  assert.equal(feed.tasks[1].title, title);
+  assert.equal(feed.tasks[1].summary, brief.outcome);
+  assert.deepEqual(feed.tasks[1].brief, brief);
+  assert.equal(feed.tasks[2].brief, null);
+  assert.doesNotMatch(JSON.stringify(feed), /swarm-rally-task:v1|remains on GitHub/);
+});
+
+test('links to the latest evidence from an assignee during review and keeps thread fallback available', async () => {
+  const labels = [{ name: 'rally:in-review' }];
+  const comments = [
+    comment(1, 10, solver, 'Rally evidence:\nFirst result.', evidenceTime),
+    comment(1, 11, solver, 'Rally evidence:\nReview this result.', decisionTime),
+    comment(1, 12, maintainer, 'Rally evidence:\nNot the assigned contributor.', decisionTime),
+    comment(1, 13, solver, 'Rally evidence:\n    ', decisionTime),
+    comment(1, 14, solver, 'Rally evidence:\nAnother issue.', decisionTime, { html_url: commentUrl(2, 14) }),
+    comment(1, 15, solver, 'An ordinary discussion comment.', decisionTime),
+  ];
+  const fetched = [];
+  const feed = await readGitHubFeed({
+    checkedAt: initialCheck,
+    fetchIssue: async url => {
+      fetched.push(url);
+      if (url.includes('/issues/1/comments')) return new Response(JSON.stringify(comments));
+      if (url.includes('/issues/2/comments')) return new Response(null, { status: 503 });
+      return new Response(JSON.stringify([
+        issue(1, { labels, assignees: [solver], comments: comments.length }),
+        issue(2, { labels, assignees: [solver], comments: 1 }),
+        issue(3, { assignees: [solver], comments: 1 }),
+        issue(4, { labels, comments: 1 }),
+      ]));
+    },
+  });
+  assert.equal(feed.tasks[0].stage, 'in_review');
+  assert.equal(feed.tasks[0].reviewEvidenceUrl, commentUrl(1, 11));
+  assert.equal(feed.tasks[1].stage, 'in_review');
+  assert.equal(feed.tasks[1].url, issueUrl(2));
+  assert.equal(feed.tasks[1].reviewEvidenceUrl, null);
+  assert.equal(feed.tasks[2].reviewEvidenceUrl, null);
+  assert.equal(feed.tasks[3].reviewEvidenceUrl, null);
+  assert.equal(fetched.filter(url => url.includes('/comments')).length, 2);
+  assert.doesNotMatch(JSON.stringify(feed), /Review this result/);
 });
